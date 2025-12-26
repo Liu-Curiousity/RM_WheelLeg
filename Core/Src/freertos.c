@@ -54,6 +54,13 @@ const osThreadAttr_t DebugTask_attributes = {
   .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
+/* Definitions for Ins */
+osThreadId_t InsHandle;
+const osThreadAttr_t Ins_attributes = {
+  .name = "Ins",
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityRealtime,
+};
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
@@ -61,6 +68,7 @@ const osThreadAttr_t DebugTask_attributes = {
 /* USER CODE END FunctionPrototypes */
 
 void StartDebugTask(void *argument);
+void InsTask(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -94,6 +102,9 @@ void MX_FREERTOS_Init(void) {
   /* creation of DebugTask */
   DebugTaskHandle = osThreadNew(StartDebugTask, NULL, &DebugTask_attributes);
 
+  /* creation of Ins */
+  InsHandle = osThreadNew(InsTask, NULL, &Ins_attributes);
+
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -120,6 +131,24 @@ __weak void StartDebugTask(void *argument)
     osDelay(1);
   }
   /* USER CODE END StartDebugTask */
+}
+
+/* USER CODE BEGIN Header_InsTask */
+/**
+* @brief Function implementing the Ins thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_InsTask */
+__weak void InsTask(void *argument)
+{
+  /* USER CODE BEGIN InsTask */
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END InsTask */
 }
 
 /* Private application code --------------------------------------------------*/

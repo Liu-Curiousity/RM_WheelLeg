@@ -23,8 +23,10 @@ extern "C" {
 //任务句柄和任务函数声明
 //任务函数必须在此声明(在extern "C"块中),否则在app_freertos.c中找不到该函数符号
 void StartDebugTask(void *argument);
+void InsTask(void *argument);
 
 extern osThreadId_t DebugTaskHandle;
+extern osThreadId_t InsHandle;
 /**======================================================================================**/
 
 #ifdef __cplusplus

@@ -8,7 +8,7 @@
 uint8_t UART6_RxBuffer[16];
 float offset_x, offset_y;
 
-void DebugTask(void *argument) {
+void StartDebugTask(void *argument) {
     // HAL_UARTEx_ReceiveToIdle_IT(&huart6, UART6_RxBuffer, 16);
     while (true) {
         osDelay(pdMS_TO_TICKS(2000));
