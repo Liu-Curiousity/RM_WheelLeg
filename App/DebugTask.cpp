@@ -6,6 +6,7 @@
 #include "DM_Motor.h"
 #include "GM3508.h"
 #include "PID/PID.h"
+#include "tim.h"
 // #include "usart.h"
 
 extern float INS_angle[3];
@@ -19,8 +20,8 @@ DM_Motor LegMotors[4]{
     DM_Motor(&hcan1, 0x4, DM_Motor::ctrl_mode::mit_mode)
 };
 GM3508 WheelMotors[2]{
-    GM3508(&hcan1, 0x3),
-    GM3508(&hcan1, 0x4)
+    GM3508(&hcan2, 0x3),
+    GM3508(&hcan2, 0x4)
 };
 
 PID leg_position_pidL{
@@ -51,6 +52,12 @@ PID speed_pid{
 
 void CAN_InterfaceInit();
 
+#include "WheelLeg.h"
+Leg robot_legs[2]{
+    Leg(LegMotors[3], LegMotors[0]),
+    Leg(LegMotors[1], LegMotors[2])
+};
+
 void shutdown_motors() {
     stand_pid.set_sum_error(0);
     WheelMotors[0].ctrl(0);
@@ -70,45 +77,30 @@ void shutdown_motors() {
         TxBuffer[5] = WheelMotors[0].current_to_ctrl & 0xFF;
         TxBuffer[6] = WheelMotors[1].current_to_ctrl >> 8;
         TxBuffer[7] = WheelMotors[1].current_to_ctrl & 0xFF;
-        while (HAL_CAN_AddTxMessage(&hcan1, &tx_header, TxBuffer, &txMailbox) != HAL_OK) {}
+        while (HAL_CAN_AddTxMessage(&hcan2, &tx_header, TxBuffer, &txMailbox) != HAL_OK) {}
     }
 
     osDelay(pdMS_TO_TICKS(20));
 }
 
-#include "WheelLeg.h"
-Leg robot_legs[2]{
-    Leg(LegMotors[3], LegMotors[0]),
-    Leg(LegMotors[1], LegMotors[2])
-};
-
-//关节之差0~0.84rad
 void StartDebugTask(void *argument) {
-    // HAL_UARTEx_ReceiveToIdle_IT(&huart6, UART6_RxBuffer, 16);
     CAN_InterfaceInit();
     LegMotors[0].enable();
     LegMotors[1].enable();
     LegMotors[2].enable();
     LegMotors[3].enable();
+    osDelay(1000);
+    HAL_TIM_Base_Start_IT(&htim6);
     osDelay(5000);
     while (true) {
-        // TODO:待优化
-        // while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {}
-        osDelay(1);
-
+        while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {}
         if (std::abs(INS_angle[2]) > 0.4f) {
             shutdown_motors();
             continue;
         }
-        robot_legs[0].setTorque({1, leg_position_pidL.calc(robot_legs[0].getPosition().q)});
-        osDelay(1);
-        robot_legs[1].setTorque({1, leg_position_pidR.calc(robot_legs[1].getPosition().q)});
-
-        stand_pid.target = 0.11f;
-        float trogue = stand_pid.calc(INS_angle[2]);
+        stand_pid.target = 0.115f;
+        float trogue = stand_pid.calc(INS_angle[2] + robot_legs[0].getPosition().q - robot_legs[1].getPosition().q);
         trogue += speed_pid.calc(WheelMotors[0].speed - WheelMotors[1].speed);
-        // WheelMotors[0].ctrl(trogue < 0 ? trogue - 0.0025f : trogue + 0.0025f);
-        // WheelMotors[1].ctrl(-(trogue < 0 ? trogue - 0.0074f : trogue + 0.0074f));
         WheelMotors[0].ctrl(trogue);
         WheelMotors[1].ctrl(-trogue);
         {
@@ -126,21 +118,10 @@ void StartDebugTask(void *argument) {
             TxBuffer[5] = WheelMotors[0].current_to_ctrl & 0xFF;
             TxBuffer[6] = WheelMotors[1].current_to_ctrl >> 8;
             TxBuffer[7] = WheelMotors[1].current_to_ctrl & 0xFF;
-            // while (HAL_CAN_AddTxMessage(&hcan1, &tx_header, TxBuffer, &txMailbox) != HAL_OK) {}
+            while (HAL_CAN_AddTxMessage(&hcan2, &tx_header, TxBuffer, &txMailbox) != HAL_OK) {}
         }
     }
 }
-
-// void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
-//     if (huart->Instance == huart6.Instance) {
-//         if (Size == 13) {
-//             offset_x = std::strtof(reinterpret_cast<const char *>(UART6_RxBuffer), nullptr);
-//             offset_y = std::strtof(reinterpret_cast<const char *>(UART6_RxBuffer + 7), nullptr);
-//         }
-//         std::fill_n(UART6_RxBuffer, 16, 0);
-//         HAL_UARTEx_ReceiveToIdle_IT(&huart6, UART6_RxBuffer, 16);
-//     }
-// }
 
 void CAN_InterfaceInit() {
     CAN_FilterTypeDef sFilterConfig;
@@ -153,10 +134,24 @@ void CAN_InterfaceInit() {
     sFilterConfig.FilterMaskIdHigh = 0x0000;
     sFilterConfig.FilterFIFOAssignment = CAN_RX_FIFO0;
     sFilterConfig.FilterActivation = ENABLE;
-    sFilterConfig.SlaveStartFilterBank = 14;
+    sFilterConfig.SlaveStartFilterBank = 0;
     if (HAL_CAN_ConfigFilter(&hcan1, &sFilterConfig) != HAL_OK) Error_Handler();
     if (HAL_CAN_Start(&hcan1) != HAL_OK) Error_Handler();
     if (HAL_CAN_ActivateNotification(&hcan1, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK) Error_Handler();
+
+    sFilterConfig.FilterBank = 14;
+    sFilterConfig.FilterMode = CAN_FILTERMODE_IDMASK;
+    sFilterConfig.FilterScale = CAN_FILTERSCALE_32BIT;
+    sFilterConfig.FilterIdLow = 0x0000;
+    sFilterConfig.FilterIdHigh = 0x0000;
+    sFilterConfig.FilterMaskIdLow = 0x0000;
+    sFilterConfig.FilterMaskIdHigh = 0x0000;
+    sFilterConfig.FilterFIFOAssignment = CAN_RX_FIFO1;
+    sFilterConfig.FilterActivation = ENABLE;
+    sFilterConfig.SlaveStartFilterBank = 14;
+    if (HAL_CAN_ConfigFilter(&hcan2, &sFilterConfig) != HAL_OK) Error_Handler();
+    if (HAL_CAN_Start(&hcan2) != HAL_OK) Error_Handler();
+    if (HAL_CAN_ActivateNotification(&hcan2, CAN_IT_RX_FIFO1_MSG_PENDING) != HAL_OK) Error_Handler();
 }
 
 void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
@@ -169,10 +164,30 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
             LegMotors[1].update(rx_data);
             LegMotors[2].update(rx_data);
             LegMotors[3].update(rx_data);
-        } else if (rx_header.StdId == 0x200 + WheelMotors[0].id) {
+        }
+    }
+}
+
+void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *hcan) {
+    if (hcan == &hcan2) {
+        CAN_RxHeaderTypeDef rx_header;
+        uint8_t rx_data[8];
+        HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO1, &rx_header, rx_data);
+        if (rx_header.StdId == 0x200 + WheelMotors[0].id) {
             WheelMotors[0].update(rx_data);
         } else if (rx_header.StdId == 0x200 + WheelMotors[1].id) {
             WheelMotors[1].update(rx_data);
         }
+    }
+}
+
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
+    static bool flag = false;
+    if (htim->Instance == htim6.Instance) {
+        if (flag)
+            robot_legs[0].setTorque({1, leg_position_pidL.calc(robot_legs[0].getPosition().q)});
+        else
+            robot_legs[1].setTorque({1, leg_position_pidR.calc(robot_legs[1].getPosition().q)});
+        flag = !flag;
     }
 }
