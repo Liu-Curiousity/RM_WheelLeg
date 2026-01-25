@@ -23,20 +23,17 @@ GM3508 WheelMotors[2]{
     GM3508(&hcan1, 0x4)
 };
 
-float kp = 20;
-float kd = 1.0;
-
 PID leg_position_pidL{
     PID::PID_type::position_type,
-    10.0, 0.0f, 50.0f,
+    15.0, 0.0f, 900.0f,
     20.0f, -20.0f,
-    5.0f, -5.0f
+    10.0f, -10.0f
 };
 PID leg_position_pidR{
     PID::PID_type::position_type,
-    10.0, 0.0f, 50.0f,
+    15.0, 0.0f, 900.0f,
     20.0f, -20.0f,
-    5.0f, -5.0f
+    10.0f, -10.0f
 };
 
 PID stand_pid{
@@ -82,11 +79,8 @@ void shutdown_motors() {
 #include "WheelLeg.h"
 Leg robot_legs[2]{
     Leg(LegMotors[3], LegMotors[0]),
-    Leg(LegMotors[2], LegMotors[1])
+    Leg(LegMotors[1], LegMotors[2])
 };
-
-dqDomain temp;
-float torque_d = 0;
 
 //关节之差0~0.84rad
 void StartDebugTask(void *argument) {
@@ -96,25 +90,19 @@ void StartDebugTask(void *argument) {
     LegMotors[1].enable();
     LegMotors[2].enable();
     LegMotors[3].enable();
-    LegMotors[0].mit_ctrl(0, 0, kp, kd, -2.5f);
-    LegMotors[1].mit_ctrl(0, 0, kp, kd, 2.5f);
-    LegMotors[2].mit_ctrl(0, 0, kp, kd, -2.5f);
-    LegMotors[3].mit_ctrl(0, 0, kp, kd, 2.5f);
     osDelay(5000);
     while (true) {
-        while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {}
-        temp = robot_legs[0].getPosition();
+        // TODO:待优化
+        // while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {}
+        osDelay(1);
+
         if (std::abs(INS_angle[2]) > 0.4f) {
             shutdown_motors();
             continue;
         }
-        float currentL = leg_position_pidL.calc((LegMotors[0].angle + LegMotors[3].angle) / 2.0f);
-        float currentR = leg_position_pidR.calc((LegMotors[1].angle + LegMotors[2].angle) / 2.0f);
-        LegMotors[0].mit_ctrl(0, 0, kp, kd, -2.5f + currentL);
-        LegMotors[1].mit_ctrl(0, 0, kp, kd, 2.5f + currentR);
-        LegMotors[2].mit_ctrl(0, 0, kp, kd, -2.5f + currentR);
-        LegMotors[3].mit_ctrl(0, 0, kp, kd, 2.5f + currentL);
-        // robot_legs[0].setTorque({torque_d, 0});
+        robot_legs[0].setTorque({1, leg_position_pidL.calc(robot_legs[0].getPosition().q)});
+        osDelay(1);
+        robot_legs[1].setTorque({1, leg_position_pidR.calc(robot_legs[1].getPosition().q)});
 
         stand_pid.target = 0.11f;
         float trogue = stand_pid.calc(INS_angle[2]);
@@ -138,7 +126,7 @@ void StartDebugTask(void *argument) {
             TxBuffer[5] = WheelMotors[0].current_to_ctrl & 0xFF;
             TxBuffer[6] = WheelMotors[1].current_to_ctrl >> 8;
             TxBuffer[7] = WheelMotors[1].current_to_ctrl & 0xFF;
-            while (HAL_CAN_AddTxMessage(&hcan1, &tx_header, TxBuffer, &txMailbox) != HAL_OK) {}
+            // while (HAL_CAN_AddTxMessage(&hcan1, &tx_header, TxBuffer, &txMailbox) != HAL_OK) {}
         }
     }
 }
