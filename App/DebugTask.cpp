@@ -24,19 +24,6 @@ GM3508 WheelMotors[2]{
     GM3508(&hcan2, 0x4)
 };
 
-PID leg_position_pidL{
-    PID::PID_type::position_type,
-    15.0, 0.0f, 900.0f,
-    20.0f, -20.0f,
-    10.0f, -10.0f
-};
-PID leg_position_pidR{
-    PID::PID_type::position_type,
-    15.0, 0.0f, 900.0f,
-    20.0f, -20.0f,
-    10.0f, -10.0f
-};
-
 PID stand_pid{
     PID::PID_type::position_type,
     0.7f, 0.0f, 90.0f,
@@ -92,13 +79,13 @@ void StartDebugTask(void *argument) {
     osDelay(1000);
     HAL_TIM_Base_Start_IT(&htim6);
     osDelay(5000);
+    stand_pid.target = 0.31f;
     while (true) {
         while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {}
         if (std::abs(INS_angle[2]) > 0.4f) {
             shutdown_motors();
             continue;
         }
-        stand_pid.target = 0.115f;
         float trogue = stand_pid.calc(INS_angle[2] + robot_legs[0].getPosition().q - robot_legs[1].getPosition().q);
         trogue += speed_pid.calc(WheelMotors[0].speed - WheelMotors[1].speed);
         WheelMotors[0].ctrl(trogue);
@@ -181,9 +168,35 @@ void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *hcan) {
     }
 }
 
+PID leg_position_pidL{
+    PID::PID_type::position_type,
+    15.0, 0.0f, 900.0f,
+    20.0f, -20.0f,
+    10.0f, -10.0f
+};
+PID leg_position_pidR{
+    PID::PID_type::position_type,
+    15.0, 0.0f, 900.0f,
+    20.0f, -20.0f,
+    10.0f, -10.0f
+};
+
+PID pitch_pid{
+    PID::PID_type::position_type,
+    2.0f, 0.00001f, 0.0f,
+    1000, -1000,
+    0.5f, -0.5f
+};
+
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
     static bool flag = false;
     if (htim->Instance == htim6.Instance) {
+        if (flag) {
+            // pitch轴平衡
+            auto leg_angle = pitch_pid.calc(INS_angle[2]);
+            leg_position_pidL.SetTarget(-leg_angle);
+            leg_position_pidR.SetTarget(leg_angle);
+        }
         if (flag)
             robot_legs[0].setTorque({1, leg_position_pidL.calc(robot_legs[0].getPosition().q)});
         else
