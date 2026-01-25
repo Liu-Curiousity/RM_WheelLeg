@@ -9,6 +9,7 @@ cmake_minimum_required(VERSION 3.22)
 
 # Setup compiler settings
 set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
 
@@ -40,9 +41,11 @@ add_executable(${CMAKE_PROJECT_NAME})
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
 
-add_subdirectory(
-        UserLib/BMI088
-)
+# Add user libraries
+add_subdirectory(UserLib/BMI088)
+add_subdirectory(UserLib/DM_Motor)
+add_subdirectory(UserLib/GM3508)
+add_subdirectory(UserLib/WheelLeg)
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -59,6 +62,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
         # Add user defined include paths
         App
+        UserLib
 )
 
 # Add project symbols (macros)
@@ -72,4 +76,7 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 
         # Add user defined libraries
         bmi088
+        dm
+        gm3508
+        wheelleg
 )
