@@ -79,14 +79,15 @@ void StartDebugTask(void *argument) {
     osDelay(1000);
     HAL_TIM_Base_Start_IT(&htim6);
     osDelay(5000);
-    stand_pid.target = 0.31f;
+    stand_pid.target = 0.21f;
     while (true) {
         while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {}
         if (std::abs(INS_angle[2]) > 0.4f) {
             shutdown_motors();
             continue;
         }
-        float trogue = stand_pid.calc(INS_angle[2] + robot_legs[0].getPosition().q - robot_legs[1].getPosition().q);
+        float trogue =
+            stand_pid.calc(INS_angle[2] + (robot_legs[0].getPosition().q - robot_legs[1].getPosition().q) / 2);
         trogue += speed_pid.calc(WheelMotors[0].speed - WheelMotors[1].speed);
         WheelMotors[0].ctrl(trogue);
         WheelMotors[1].ctrl(-trogue);
@@ -170,37 +171,58 @@ void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *hcan) {
 
 PID leg_position_pidL{
     PID::PID_type::position_type,
-    15.0, 0.0f, 900.0f,
+    10.0, 0.0f, 600.0f,
     20.0f, -20.0f,
     10.0f, -10.0f
 };
 PID leg_position_pidR{
     PID::PID_type::position_type,
-    15.0, 0.0f, 900.0f,
+    10.0, 0.0f, 600.0f,
     20.0f, -20.0f,
     10.0f, -10.0f
 };
 
 PID pitch_pid{
     PID::PID_type::position_type,
-    2.0f, 0.00001f, 0.0f,
+    3.0f, 0.00001f, 0.0f,
     1000, -1000,
     0.5f, -0.5f
 };
 
+PID height_pidL{
+    PID::PID_type::position_type,
+    50.0f, 0.0f, 1450.0f,
+    0.05f, -0.05f,
+    5.0f, -5.0f
+};
+
+PID height_pidR{
+    PID::PID_type::position_type,
+    50.0f, 0.0f, 1450.0f,
+    0.05f, -0.05f,
+    5.0f, -5.0f
+};
+
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
-    static bool flag = false;
+    constexpr float max_leg_length = 0.325f;
+    constexpr float min_leg_length = 0.225f;
+    static uint8_t flag = 0;
     if (htim->Instance == htim6.Instance) {
+        height_pidL.SetTarget(0.27f);
+        height_pidR.SetTarget(0.27f);
         if (flag) {
             // pitch轴平衡
             auto leg_angle = pitch_pid.calc(INS_angle[2]);
             leg_position_pidL.SetTarget(-leg_angle);
             leg_position_pidR.SetTarget(leg_angle);
         }
-        if (flag)
-            robot_legs[0].setTorque({1, leg_position_pidL.calc(robot_legs[0].getPosition().q)});
-        else
-            robot_legs[1].setTorque({1, leg_position_pidR.calc(robot_legs[1].getPosition().q)});
+        if (flag) {
+            auto [length,angle] = robot_legs[0].getPosition();
+            robot_legs[0].setTorque({1.3f + height_pidL.calc(length), leg_position_pidL.calc(angle)});
+        } else {
+            auto [length,angle] = robot_legs[1].getPosition();
+            robot_legs[1].setTorque({1.3f + height_pidR.calc(length), leg_position_pidR.calc(angle)});
+        }
         flag = !flag;
     }
 }
