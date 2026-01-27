@@ -5,13 +5,17 @@
 #include "cmsis_os.h"
 #include "DM_Motor.h"
 #include "GM3508.h"
+#include "ET08A.h"
 #include "PID/PID.h"
 #include "tim.h"
-// #include "usart.h"
+#include "usart.h"
 
 extern float INS_angle[3];
+uint8_t UART3_RxBuffer[25];
 uint8_t UART6_RxBuffer[16];
 float offset_x, offset_y;
+
+ET08A et08a{};
 
 DM_Motor LegMotors[4]{
     DM_Motor(&hcan1, 0x1, DM_Motor::ctrl_mode::mit_mode),
@@ -73,6 +77,9 @@ float torque;
 
 void StartDebugTask(void *argument) {
     CAN_InterfaceInit();
+
+    HAL_UART_Receive_DMA(&huart3, UART3_RxBuffer, 25);
+
     LegMotors[0].enable();
     LegMotors[1].enable();
     LegMotors[2].enable();
@@ -213,6 +220,13 @@ PID height_pidR{
     0.05f, -0.05f,
     5.0f, -5.0f
 };
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
+    if (huart->Instance == huart3.Instance) {
+        et08a.decode(UART3_RxBuffer);
+        HAL_UART_Receive_DMA(&huart3, UART3_RxBuffer, 25);
+    }
+}
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
     constexpr float max_leg_length = 0.325f;
