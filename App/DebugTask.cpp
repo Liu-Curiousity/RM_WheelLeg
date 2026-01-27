@@ -24,19 +24,6 @@ GM3508 WheelMotors[2]{
     GM3508(&hcan2, 0x4)
 };
 
-PID stand_pid{
-    PID::PID_type::position_type,
-    0.7f, 0.0f, 90.0f,
-    NAN, NAN,
-    2.0f, -2.0f
-};
-PID speed_pid{
-    PID::PID_type::position_type,
-    -0.0004f, -2.0e-7f, 0.0f,
-    80000, -80000,
-    1.0f, -1.0f
-};
-
 void CAN_InterfaceInit();
 
 #include "WheelLeg.h"
@@ -46,7 +33,6 @@ Leg robot_legs[2]{
 };
 
 void shutdown_motors() {
-    stand_pid.set_sum_error(0);
     WheelMotors[0].ctrl(0);
     WheelMotors[1].ctrl(0);
     {
@@ -70,6 +56,14 @@ void shutdown_motors() {
     osDelay(pdMS_TO_TICKS(20));
 }
 
+float speed;
+float x = 0.0f;
+float roll;
+float last_roll = 0.0f;
+float droll;
+
+float torque;
+
 void StartDebugTask(void *argument) {
     CAN_InterfaceInit();
     LegMotors[0].enable();
@@ -79,18 +73,27 @@ void StartDebugTask(void *argument) {
     osDelay(1000);
     HAL_TIM_Base_Start_IT(&htim6);
     osDelay(5000);
-    stand_pid.target = 0.21f;
+    constexpr float balance_angle = 0.21f;
+
+    float K[4]{-0.0911f, -0.1821f, 0.7f, 0.09f};
+
     while (true) {
         while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {}
         if (std::abs(INS_angle[2]) > 0.4f) {
             shutdown_motors();
             continue;
         }
-        float trogue =
-            stand_pid.calc(INS_angle[2] + (robot_legs[0].getPosition().q - robot_legs[1].getPosition().q) / 2);
-        trogue += speed_pid.calc(WheelMotors[0].speed - WheelMotors[1].speed);
-        WheelMotors[0].ctrl(trogue);
-        WheelMotors[1].ctrl(-trogue);
+        roll = INS_angle[2] + (robot_legs[0].getPosition().q - robot_legs[1].getPosition().q) / 2;
+        speed = (WheelMotors[0].speed - WheelMotors[1].speed) / 2 /14.8f* 0.065f; // unit: m/s, 14.8为减速比,0.065为轮子半径
+        x += speed / 1000; // 1000为控制频率
+        x = std::clamp(x, -6.0f, 6.0f);
+        droll = (roll - last_roll) * 1000; // 1000为控制频率
+        last_roll = roll;
+
+        torque = -(K[0] * x + K[1] * speed + K[2] * (roll - balance_angle) + K[3] * droll);
+
+        WheelMotors[0].ctrl(torque);
+        WheelMotors[1].ctrl(-torque);
         {
             static uint32_t txMailbox;
             static uint8_t TxBuffer[8];
