@@ -24,6 +24,13 @@ GM3508 WheelMotors[2]{
     GM3508(&hcan2, 0x4)
 };
 
+PID yaw_pid{
+    PID::PID_type::position_type,
+    0.2f, 0.0f, 18.0f,
+    1000, -1000,
+    0.3f, -0.3f
+};
+
 void CAN_InterfaceInit();
 
 #include "WheelLeg.h"
@@ -84,16 +91,17 @@ void StartDebugTask(void *argument) {
             continue;
         }
         roll = INS_angle[2] + (robot_legs[0].getPosition().q - robot_legs[1].getPosition().q) / 2;
-        speed = (WheelMotors[0].speed - WheelMotors[1].speed) / 2 /14.8f* 0.065f; // unit: m/s, 14.8为减速比,0.065为轮子半径
-        x += speed / 1000; // 1000为控制频率
+        speed = (WheelMotors[0].speed - WheelMotors[1].speed) / 2 / 14.8f * 0.065f; // unit: m/s, 14.8为减速比,0.065为轮子半径
+        x += speed / 1000;                                                          // 1000为控制频率
         x = std::clamp(x, -6.0f, 6.0f);
         droll = (roll - last_roll) * 1000; // 1000为控制频率
         last_roll = roll;
 
         torque = -(K[0] * x + K[1] * speed + K[2] * (roll - balance_angle) + K[3] * droll);
 
-        WheelMotors[0].ctrl(torque);
-        WheelMotors[1].ctrl(-torque);
+        float yaw_torque = yaw_pid.calc(INS_angle[0]);
+        WheelMotors[0].ctrl(torque + yaw_torque);
+        WheelMotors[1].ctrl(-torque + yaw_torque);
         {
             static uint32_t txMailbox;
             static uint8_t TxBuffer[8];
