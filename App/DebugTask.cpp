@@ -37,6 +37,11 @@ PID yaw_pid{
 
 void CAN_InterfaceInit();
 
+float wrap(float value, const float min, const float max) {
+    value = std::fmod(value - min, max - min);
+    return value < 0 ? value + max : value + min;
+}
+
 #include "WheelLeg.h"
 Leg robot_legs[2]{
     Leg(LegMotors[3], LegMotors[0]),
@@ -78,7 +83,7 @@ float torque;
 void StartDebugTask(void *argument) {
     CAN_InterfaceInit();
 
-    HAL_UART_Receive_DMA(&huart3, UART3_RxBuffer, 25);
+    HAL_UARTEx_ReceiveToIdle_DMA(&huart3, UART3_RxBuffer, sizeof(UART3_RxBuffer));
 
     LegMotors[0].enable();
     LegMotors[1].enable();
@@ -86,27 +91,34 @@ void StartDebugTask(void *argument) {
     LegMotors[3].enable();
     osDelay(1000);
     HAL_TIM_Base_Start_IT(&htim6);
-    osDelay(5000);
+    osDelay(2000);
     constexpr float balance_angle = 0.21f;
 
     float K[4]{-0.0911f, -0.1821f, 0.7f, 0.09f};
 
     while (true) {
         while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {}
-        if (std::abs(INS_angle[2]) > 0.4f) {
+        // if (std::abs(INS_angle[2]) > 0.4f) {
+        //     shutdown_motors();
+        //     continue;
+        // }
+        static float yaw_target = 0;
+        yaw_target = wrap(yaw_target - et08a.rx / 200'000.0f, -std::numbers::pi_v<float>, std::numbers::pi_v<float>);
+        if (et08a.sa != 2 || et08a.sd != 2) {
             shutdown_motors();
             continue;
         }
         roll = INS_angle[2] + (robot_legs[0].getPosition().q - robot_legs[1].getPosition().q) / 2;
         speed = (WheelMotors[0].speed - WheelMotors[1].speed) / 2 / 14.8f * 0.065f; // unit: m/s, 14.8为减速比,0.065为轮子半径
         x += speed / 1000;                                                          // 1000为控制频率
-        x = std::clamp(x, -6.0f, 6.0f);
+        x = std::clamp(x, -0.5f, 0.5f);
         droll = (roll - last_roll) * 1000; // 1000为控制频率
         last_roll = roll;
 
-        torque = -(K[0] * x + K[1] * speed + K[2] * (roll - balance_angle) + K[3] * droll);
+        torque = -(K[0] * x + K[1] * (speed + et08a.ly / 400.0f) + K[2] * (roll - balance_angle) + K[3] * droll);
 
-        float yaw_torque = yaw_pid.calc(INS_angle[0]);
+        float yaw_torque = yaw_pid.calc(wrap(INS_angle[0] - yaw_target, -std::numbers::pi_v<float>,
+                                             std::numbers::pi_v<float>));
         WheelMotors[0].ctrl(torque + yaw_torque);
         WheelMotors[1].ctrl(-torque + yaw_torque);
         {
@@ -221,10 +233,10 @@ PID height_pidR{
     5.0f, -5.0f
 };
 
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
     if (huart->Instance == huart3.Instance) {
-        et08a.decode(UART3_RxBuffer);
-        HAL_UART_Receive_DMA(&huart3, UART3_RxBuffer, 25);
+        if (Size == 25) et08a.decode(UART3_RxBuffer);
+        HAL_UARTEx_ReceiveToIdle_DMA(&huart3, UART3_RxBuffer, sizeof(UART3_RxBuffer));
     }
 }
 
