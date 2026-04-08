@@ -15,11 +15,11 @@
 
 #include <algorithm>
 #include <stdint.h>
-#include "can.h"
+#include "fdcan.h"
 
 class GM3508 {
 public:
-    GM3508(CAN_HandleTypeDef *hcan, const uint8_t id) :
+    GM3508(FDCAN_HandleTypeDef *hcan, const uint8_t id) :
         id(id), hcan(hcan) {}
 
     const uint8_t id;
@@ -41,6 +41,6 @@ public:
     void update(const uint8_t *rx_data);
 
 private:
-    CAN_HandleTypeDef *hcan{};
+    FDCAN_HandleTypeDef *hcan{};
 };
 #endif //WHEELLEG_GM3508_H

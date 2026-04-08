@@ -27,7 +27,7 @@ extern "C" {
 #endif
 
 /* Includes ------------------------------------------------------------------*/
-#include "stm32f4xx_hal.h"
+#include "stm32h7xx_hal.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -57,16 +57,24 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define CS1_ACCEL_Pin GPIO_PIN_4
-#define CS1_ACCEL_GPIO_Port GPIOA
-#define INT1_ACCEL_Pin GPIO_PIN_4
-#define INT1_ACCEL_GPIO_Port GPIOC
-#define INT1_ACCEL_EXTI_IRQn EXTI4_IRQn
-#define INT1_GYRO_Pin GPIO_PIN_5
-#define INT1_GYRO_GPIO_Port GPIOC
-#define INT1_GYRO_EXTI_IRQn EXTI9_5_IRQn
-#define CS1_GYRO_Pin GPIO_PIN_0
-#define CS1_GYRO_GPIO_Port GPIOB
+#define Power_OUT2_EN_Pin GPIO_PIN_13
+#define Power_OUT2_EN_GPIO_Port GPIOC
+#define Power_OUT1_EN_Pin GPIO_PIN_14
+#define Power_OUT1_EN_GPIO_Port GPIOC
+#define Power_5V_EN_Pin GPIO_PIN_15
+#define Power_5V_EN_GPIO_Port GPIOC
+#define SPI2_CS0_Pin GPIO_PIN_0
+#define SPI2_CS0_GPIO_Port GPIOC
+#define SPI2_CS1_Pin GPIO_PIN_3
+#define SPI2_CS1_GPIO_Port GPIOC
+#define INT_ACCEL_Pin GPIO_PIN_10
+#define INT_ACCEL_GPIO_Port GPIOE
+#define INT_ACCEL_EXTI_IRQn EXTI15_10_IRQn
+#define INT_GYRO_Pin GPIO_PIN_12
+#define INT_GYRO_GPIO_Port GPIOE
+#define INT_GYRO_EXTI_IRQn EXTI15_10_IRQn
+#define USER_KEY_Pin GPIO_PIN_15
+#define USER_KEY_GPIO_Port GPIOA
 
 /* USER CODE BEGIN Private defines */
 

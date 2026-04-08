@@ -1,7 +1,7 @@
 #include <algorithm>
 #include "task_public.h"
 #include "main.h"
-#include "can.h"
+#include "fdcan.h"
 #include "cmsis_os.h"
 #include "DM_Motor.h"
 #include "GM3508.h"
@@ -9,23 +9,25 @@
 #include "PID/PID.h"
 #include "tim.h"
 #include "usart.h"
+#include "spi.h"
+#include "BMI088.h"
 
-extern float INS_angle[3];
-uint8_t UART3_RxBuffer[25];
-uint8_t UART6_RxBuffer[16];
+extern BMI088 bmi088;
+
+uint8_t UART5_RxBuffer[25];
 float offset_x, offset_y;
 
 ET08A et08a{};
 
 DM_Motor LegMotors[4]{
-    DM_Motor(&hcan1, 0x1, DM_Motor::ctrl_mode::mit_mode),
-    DM_Motor(&hcan1, 0x2, DM_Motor::ctrl_mode::mit_mode),
-    DM_Motor(&hcan1, 0x3, DM_Motor::ctrl_mode::mit_mode),
-    DM_Motor(&hcan1, 0x4, DM_Motor::ctrl_mode::mit_mode)
+    DM_Motor(&hfdcan1, 0x1, DM_Motor::ctrl_mode::mit_mode),
+    DM_Motor(&hfdcan1, 0x2, DM_Motor::ctrl_mode::mit_mode),
+    DM_Motor(&hfdcan1, 0x3, DM_Motor::ctrl_mode::mit_mode),
+    DM_Motor(&hfdcan1, 0x4, DM_Motor::ctrl_mode::mit_mode)
 };
 GM3508 WheelMotors[2]{
-    GM3508(&hcan2, 0x3),
-    GM3508(&hcan2, 0x4)
+    GM3508(&hfdcan1, 0x3),
+    GM3508(&hfdcan1, 0x4)
 };
 
 PID yaw_pid{
@@ -35,7 +37,7 @@ PID yaw_pid{
     0.3f, -0.3f
 };
 
-void CAN_InterfaceInit();
+void CAN_InterfaceInit(FDCAN_HandleTypeDef *hfdcan);
 
 float wrap(float value, const float min, const float max) {
     value = std::fmod(value - min, max - min);
@@ -52,21 +54,17 @@ void shutdown_motors() {
     WheelMotors[0].ctrl(0);
     WheelMotors[1].ctrl(0);
     {
-        static uint32_t txMailbox;
         static uint8_t TxBuffer[8];
-        static CAN_TxHeaderTypeDef tx_header;
-
-        tx_header.StdId = 0x200;
-        tx_header.ExtId = 0;
-        tx_header.IDE = 0;
-        tx_header.RTR = 0;
-        tx_header.DLC = 8;
-
+        /*定义CAN数据包头*/
+        static FDCAN_TxHeaderTypeDef TxHeader = {
+            0x200, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_8, FDCAN_ESI_ACTIVE,
+            FDCAN_BRS_OFF,FDCAN_CLASSIC_CAN, FDCAN_NO_TX_EVENTS, 0
+        };
         TxBuffer[4] = WheelMotors[0].current_to_ctrl >> 8;
         TxBuffer[5] = WheelMotors[0].current_to_ctrl & 0xFF;
         TxBuffer[6] = WheelMotors[1].current_to_ctrl >> 8;
         TxBuffer[7] = WheelMotors[1].current_to_ctrl & 0xFF;
-        while (HAL_CAN_AddTxMessage(&hcan2, &tx_header, TxBuffer, &txMailbox) != HAL_OK) {}
+        while (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &TxHeader, TxBuffer) != HAL_OK) {}
     }
 
     osDelay(pdMS_TO_TICKS(20));
@@ -81,9 +79,10 @@ float droll;
 float torque;
 
 void StartDebugTask(void *argument) {
-    CAN_InterfaceInit();
+    while (true) { osDelay(1); }
+    CAN_InterfaceInit(&hfdcan1);
 
-    HAL_UARTEx_ReceiveToIdle_DMA(&huart3, UART3_RxBuffer, sizeof(UART3_RxBuffer));
+    HAL_UARTEx_ReceiveToIdle_DMA(&huart5, UART5_RxBuffer, sizeof(UART5_RxBuffer));
 
     LegMotors[0].enable();
     LegMotors[1].enable();
@@ -108,7 +107,7 @@ void StartDebugTask(void *argument) {
             shutdown_motors();
             continue;
         }
-        roll = INS_angle[2] + (robot_legs[0].getPosition().q - robot_legs[1].getPosition().q) / 2;
+        roll = bmi088.roll + (robot_legs[0].getPosition().q - robot_legs[1].getPosition().q) / 2;
         speed = (WheelMotors[0].speed - WheelMotors[1].speed) / 2 / 14.8f * 0.065f; // unit: m/s, 14.8为减速比,0.065为轮子半径
         x += speed / 1000;                                                          // 1000为控制频率
         x = std::clamp(x, -0.5f, 0.5f);
@@ -117,84 +116,56 @@ void StartDebugTask(void *argument) {
 
         torque = -(K[0] * x + K[1] * (speed + et08a.ly / 400.0f) + K[2] * (roll - balance_angle) + K[3] * droll);
 
-        float yaw_torque = yaw_pid.calc(wrap(INS_angle[0] - yaw_target, -std::numbers::pi_v<float>,
+        float yaw_torque = yaw_pid.calc(wrap(bmi088.yaw - yaw_target, -std::numbers::pi_v<float>,
                                              std::numbers::pi_v<float>));
         WheelMotors[0].ctrl(torque + yaw_torque);
         WheelMotors[1].ctrl(-torque + yaw_torque);
         {
-            static uint32_t txMailbox;
             static uint8_t TxBuffer[8];
-            static CAN_TxHeaderTypeDef tx_header;
-
-            tx_header.StdId = 0x200;
-            tx_header.ExtId = 0;
-            tx_header.IDE = 0;
-            tx_header.RTR = 0;
-            tx_header.DLC = 8;
-
-            TxBuffer[4] = WheelMotors[0].current_to_ctrl >> 8;
-            TxBuffer[5] = WheelMotors[0].current_to_ctrl & 0xFF;
-            TxBuffer[6] = WheelMotors[1].current_to_ctrl >> 8;
-            TxBuffer[7] = WheelMotors[1].current_to_ctrl & 0xFF;
-            while (HAL_CAN_AddTxMessage(&hcan2, &tx_header, TxBuffer, &txMailbox) != HAL_OK) {}
+            /*定义CAN数据包头*/
+            static FDCAN_TxHeaderTypeDef TxHeader = {
+                0x200, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_8, FDCAN_ESI_ACTIVE,
+                FDCAN_BRS_OFF,FDCAN_CLASSIC_CAN, FDCAN_NO_TX_EVENTS, 0
+            };
+            while (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &TxHeader, TxBuffer) != HAL_OK) {}
         }
     }
 }
 
-void CAN_InterfaceInit() {
-    CAN_FilterTypeDef sFilterConfig;
-    sFilterConfig.FilterBank = 0;
-    sFilterConfig.FilterMode = CAN_FILTERMODE_IDMASK;
-    sFilterConfig.FilterScale = CAN_FILTERSCALE_32BIT;
-    sFilterConfig.FilterIdLow = 0x0000;
-    sFilterConfig.FilterIdHigh = 0x0000;
-    sFilterConfig.FilterMaskIdLow = 0x0000;
-    sFilterConfig.FilterMaskIdHigh = 0x0000;
-    sFilterConfig.FilterFIFOAssignment = CAN_RX_FIFO0;
-    sFilterConfig.FilterActivation = ENABLE;
-    sFilterConfig.SlaveStartFilterBank = 0;
-    if (HAL_CAN_ConfigFilter(&hcan1, &sFilterConfig) != HAL_OK) Error_Handler();
-    if (HAL_CAN_Start(&hcan1) != HAL_OK) Error_Handler();
-    if (HAL_CAN_ActivateNotification(&hcan1, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK) Error_Handler();
+void CAN_InterfaceInit(FDCAN_HandleTypeDef *hfdcan) {
+    FDCAN_FilterTypeDef Filter;
+    Filter.IdType = FDCAN_STANDARD_ID;
+    Filter.FilterIndex = 0;
+    Filter.FilterType = FDCAN_FILTER_RANGE;
+    Filter.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
+    Filter.FilterID1 = 0x200;
+    Filter.FilterID2 = 0x20F;
 
-    sFilterConfig.FilterBank = 14;
-    sFilterConfig.FilterMode = CAN_FILTERMODE_IDMASK;
-    sFilterConfig.FilterScale = CAN_FILTERSCALE_32BIT;
-    sFilterConfig.FilterIdLow = 0x0000;
-    sFilterConfig.FilterIdHigh = 0x0000;
-    sFilterConfig.FilterMaskIdLow = 0x0000;
-    sFilterConfig.FilterMaskIdHigh = 0x0000;
-    sFilterConfig.FilterFIFOAssignment = CAN_RX_FIFO1;
-    sFilterConfig.FilterActivation = ENABLE;
-    sFilterConfig.SlaveStartFilterBank = 14;
-    if (HAL_CAN_ConfigFilter(&hcan2, &sFilterConfig) != HAL_OK) Error_Handler();
-    if (HAL_CAN_Start(&hcan2) != HAL_OK) Error_Handler();
-    if (HAL_CAN_ActivateNotification(&hcan2, CAN_IT_RX_FIFO1_MSG_PENDING) != HAL_OK) Error_Handler();
+    HAL_FDCAN_ConfigFilter(hfdcan, &Filter);
+    HAL_FDCAN_ConfigGlobalFilter(hfdcan, FDCAN_REJECT, FDCAN_REJECT, FDCAN_FILTER_REMOTE, FDCAN_FILTER_REMOTE);
+    HAL_FDCAN_Start(hfdcan);
+    HAL_FDCAN_ActivateNotification(hfdcan, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0);
 }
 
-void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
-    if (hcan == &hcan1) {
-        CAN_RxHeaderTypeDef rx_header;
-        uint8_t rx_data[8];
-        HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, rx_data);
-        if (rx_header.StdId == 0x70) {
-            LegMotors[0].update(rx_data);
-            LegMotors[1].update(rx_data);
-            LegMotors[2].update(rx_data);
-            LegMotors[3].update(rx_data);
-        }
-    }
-}
-
-void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *hcan) {
-    if (hcan == &hcan2) {
-        CAN_RxHeaderTypeDef rx_header;
-        uint8_t rx_data[8];
-        HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO1, &rx_header, rx_data);
-        if (rx_header.StdId == 0x200 + WheelMotors[0].id) {
-            WheelMotors[0].update(rx_data);
-        } else if (rx_header.StdId == 0x200 + WheelMotors[1].id) {
-            WheelMotors[1].update(rx_data);
+void HAL_CAN_RxFifo0MsgPendingCallback(FDCAN_HandleTypeDef *hfdcan) {
+    if (hfdcan == &hfdcan1) {
+        static FDCAN_RxHeaderTypeDef RxHeader;
+        /*如果FIFO中有数据*/
+        if (HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0)) {
+            /*读取数据*/
+            uint8_t rx_data[8];
+            HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &RxHeader, rx_data);
+            // 如果是自己ID的报文且数据长度匹配,进行处理
+            if (RxHeader.Identifier == 0x70) {
+                LegMotors[0].update(rx_data);
+                LegMotors[1].update(rx_data);
+                LegMotors[2].update(rx_data);
+                LegMotors[3].update(rx_data);
+            } else if (RxHeader.Identifier == 0x200 + WheelMotors[0].id) {
+                WheelMotors[0].update(rx_data);
+            } else if (RxHeader.Identifier == 0x200 + WheelMotors[1].id) {
+                WheelMotors[1].update(rx_data);
+            }
         }
     }
 }
@@ -234,22 +205,34 @@ PID height_pidR{
 };
 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
-    if (huart->Instance == huart3.Instance) {
-        if (Size == 25) et08a.decode(UART3_RxBuffer);
-        HAL_UARTEx_ReceiveToIdle_DMA(&huart3, UART3_RxBuffer, sizeof(UART3_RxBuffer));
+    if (huart->Instance == huart5.Instance) {
+        if (Size == 25) et08a.decode(UART5_RxBuffer);
+        HAL_UARTEx_ReceiveToIdle_DMA(&huart5, UART5_RxBuffer, sizeof(UART5_RxBuffer));
     }
 }
+
+PID roll_pid{
+    PID::PID_type::position_type,
+    0.25f, 0.0005f, 0.0f,
+    10, -10,
+    0.1f, -0.1f
+};
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
     constexpr float max_leg_length = 0.325f;
     constexpr float min_leg_length = 0.225f;
     static uint8_t flag = 0;
-    if (htim->Instance == htim6.Instance) {
-        height_pidL.SetTarget(0.27f);
-        height_pidR.SetTarget(0.27f);
+    if (htim == &htim6) {
+        // 500Hz
         if (flag) {
+            // roll轴平衡
+            auto leg_angle_diff = roll_pid.calc(bmi088.pitch);
+            height_pidL.SetTarget(std::clamp((max_leg_length + min_leg_length) / 2 - leg_angle_diff,
+                                             min_leg_length, max_leg_length));
+            height_pidR.SetTarget(std::clamp((max_leg_length + min_leg_length) / 2 + leg_angle_diff,
+                                             min_leg_length, max_leg_length));
             // pitch轴平衡
-            auto leg_angle = pitch_pid.calc(INS_angle[2]);
+            auto leg_angle = pitch_pid.calc(bmi088.roll);
             leg_position_pidL.SetTarget(-leg_angle);
             leg_position_pidR.SetTarget(leg_angle);
         }

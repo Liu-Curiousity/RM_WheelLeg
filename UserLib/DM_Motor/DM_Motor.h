@@ -13,7 +13,7 @@
 #ifndef WHEELLEG_DM_MOTOR_H
 #define WHEELLEG_DM_MOTOR_H
 
-#include "can.h"
+#include "fdcan.h"
 
 class DM_Motor {
 public:
@@ -31,7 +31,7 @@ public:
     constexpr static float KD_MIN = 0.0f;   // 力矩最大
     constexpr static float KD_MAX = 5.0f;   // 力矩最大
 
-    DM_Motor(CAN_HandleTypeDef *hcan, const uint8_t id, const ctrl_mode mode) :
+    DM_Motor(FDCAN_HandleTypeDef *hcan, const uint8_t id, const ctrl_mode mode) :
         id(id), mode(mode), hcan(hcan) {}
 
     const uint8_t id;
@@ -59,21 +59,19 @@ public:
     void update(const uint8_t *rx_data);
 
 private:
-    CAN_HandleTypeDef *hcan{};
+    FDCAN_HandleTypeDef *hcan{};
 
     inline static uint8_t TxBuffer[8];
 
     void canx_send_data() const {
-        static CAN_TxHeaderTypeDef tx_header;
-
-        tx_header.StdId = id + mode;
-        tx_header.ExtId = 0;
-        tx_header.IDE = 0;
-        tx_header.RTR = 0;
-        tx_header.DLC = 8;
-
-        uint32_t txMailbox;
-        while (HAL_CAN_AddTxMessage(hcan, &tx_header, TxBuffer, &txMailbox) != HAL_OK) {}
+        static uint8_t TxBuffer[8];
+        /*定义CAN数据包头*/
+        static FDCAN_TxHeaderTypeDef TxHeader = {
+            0x200, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_8, FDCAN_ESI_ACTIVE,
+            FDCAN_BRS_OFF,FDCAN_CLASSIC_CAN, FDCAN_NO_TX_EVENTS, 0
+        };
+        TxHeader.Identifier = id + mode;
+        while (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &TxHeader, TxBuffer) != HAL_OK) {}
     }
 
     inline static int float_to_uint(float x_float, float x_min, float x_max, int bits);
