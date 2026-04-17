@@ -152,6 +152,40 @@ SECTIONS
   } >FLASH
 
   /* used by the startup to initialize data */
+  _sidata_D1 = LOADADDR(.data_D1);
+
+  /* Initialized data sections goes into RAM, load LMA copy after code */
+  .data_D1 :
+  {
+    . = ALIGN(4);
+    _sdata_D1 = .;        /* create a global symbol at data start */
+    *(.data_D1)           /* .data sections */
+    *(.data_D1*)          /* .data* sections */
+    *(.RamFunc_D1)        /* .RamFunc sections */
+    *(.RamFunc_D1*)       /* .RamFunc* sections */
+
+    . = ALIGN(4);
+    _edata_D1 = .;        /* define a global symbol at data end */
+  } >RAM AT> FLASH
+
+
+  /* Uninitialized data section */
+  . = ALIGN(4);
+  .bss_D1 :
+  {
+    /* This is used by the startup in order to initialize the .bss secion */
+    _sbss_D1 = .;         /* define a global symbol at bss start */
+    __bss_D1_start__ = _sbss_D1;
+    *(.bss_D1)
+    *(.bss_D1*)
+    *(COMMON)
+
+    . = ALIGN(4);
+    _ebss_D1 = .;         /* define a global symbol at bss end */
+    __bss_D1_end__ = _ebss_D1;
+  } >RAM
+
+  /* used by the startup to initialize data */
   _sidata = LOADADDR(.data);
 
   /* Initialized data sections goes into RAM, load LMA copy after code */

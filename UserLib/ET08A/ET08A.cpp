@@ -13,20 +13,43 @@ void ET08A::decode(uint8_t rx_buff[12]) {
     s_temp[1] = ((rx_buff[7] & 0x80) >> 7) | (rx_buff[8] << 1) | ((rx_buff[9] & 0x03) << 9);
     s_temp[2] = ((rx_buff[9] & 0xfc) >> 2) | ((rx_buff[10] & 0x1f) << 6);
     s_temp[3] = ((rx_buff[10] & 0xe0) >> 5) | (rx_buff[11] << 3);
-    if (s_temp[0] == 1024) sa = 2;
-    else if (s_temp[0] == 353) sa = 1;
+    if (s_temp[0] >= 1400 && s_temp[0] <= 2000) {
+        sa = 2;
+        ld = s_temp[0] - 1694;
+    } else if (s_temp[0] >= 100 && s_temp[0] <= 600) {
+        sa = 1;
+        ld = s_temp[0] - 353;
+    }
 
-    if (s_temp[1] == 1024) sb = 3;
-    else if (s_temp[1] == 1694) sb = 2;
-    else if (s_temp[1] == 353) sb = 1;
+    if (s_temp[1] >= 800 && s_temp[1] <= 1300) {
+        sb = 3;
+        t2 = 1024 - s_temp[1];
+    } else if (s_temp[1] >= 1400 && s_temp[1] <= 2000) {
+        sb = 2;
+        t2 = 1694 - s_temp[1];
+    } else if (s_temp[1] >= 100 && s_temp[1] <= 600) {
+        sb = 1;
+        t2 = 353 - s_temp[1];
+    }
 
-    if (s_temp[2] == 1024) sc = 3;
-    else if (s_temp[2] == 1694) sc = 2;
-    else if (s_temp[2] == 353) sc = 1;
+    if (s_temp[2] >= 800 && s_temp[2] <= 1300) {
+        sc = 3;
+        t3 = 1024 - s_temp[2];
+    } else if (s_temp[2] >= 1400 && s_temp[2] <= 2000) {
+        sc = 2;
+        t3 = 1694 - s_temp[2];
+    } else if (s_temp[2] >= 100 && s_temp[2] <= 600) {
+        sc = 1;
+        t3 = 353 - s_temp[2];
+    }
 
-    if (s_temp[3] == 1694) sd = 2;
-    else if (s_temp[3] == 353) sd = 1;
-
+    if (s_temp[3] >= 1400 && s_temp[3] <= 2000) {
+        sd = 2;
+        rd = s_temp[3] - 1694;
+    } else if (s_temp[3] >= 100 && s_temp[3] <= 600) {
+        sd = 1;
+        rd = s_temp[3] - 353;
+    }
 
     // 保护，大于675都认为是无效值(实际应该在671以内，但是由于经常飘，故给5的余量)
     lx = (abs(lx) > 675) ? 0 : lx;

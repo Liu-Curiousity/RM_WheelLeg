@@ -4,6 +4,11 @@
 
 #include "WheelLeg.h"
 
+float WheelLeg::wrap(float value, const float min, const float max) {
+    value = std::fmod(value - min, max - min);
+    return value < 0 ? value + max : value + min;
+}
+
 void Leg::enable() const {
     LegMotor1.enable();
     LegMotor2.enable();
@@ -57,3 +62,119 @@ void WheelLeg::disable() {
     right_wheel.disable();
 }
 
+float speed;
+float x = 0.0f;
+float roll;
+float last_roll = 0.0f;
+float droll;
+
+float torque;
+
+#include "PID/PID.h"
+
+PID yaw_pid{
+    PID::PID_type::position_type,
+    0.2f, 0.0f, 18.0f,
+    1000, -1000,
+    0.3f, -0.3f
+};
+
+PID leg_position_pidL{
+    PID::PID_type::position_type,
+    10.0, 0.0f, 600.0f,
+    20.0f, -20.0f,
+    10.0f, -10.0f
+};
+PID leg_position_pidR{
+    PID::PID_type::position_type,
+    10.0, 0.0f, 600.0f,
+    20.0f, -20.0f,
+    10.0f, -10.0f
+};
+
+PID pitch_pid{
+    PID::PID_type::position_type,
+    3.0f, 0.00001f, 0.0f,
+    1000, -1000,
+    0.5f, -0.5f
+};
+
+PID height_pidL{
+    PID::PID_type::position_type,
+    1300.0f, 0.0f, 38000.0f,
+    0.05f, -0.05f,
+    130.0f, -130.0f
+};
+
+PID height_pidR{
+    PID::PID_type::position_type,
+    1300.0f, 0.0f, 38000.0f,
+    0.05f, -0.05f,
+    130.0f, -130.0f
+};
+
+PID roll_pid{
+    PID::PID_type::position_type,
+    0.25f, 0.0005f, 0.0f,
+    10, -10,
+    0.1f, -0.1f
+};
+
+void WheelLeg::ctrl_isr(const float yaw, float roll_, float pitch, float target_speed, float target_yaw_speed) {
+    // 轮子控制
+    static float yaw_target = 0;
+    constexpr float K[4]{-0.0911f, -0.1821f, 0.7f, 0.09f};
+    constexpr float balance_angle = 0.21f;
+
+    yaw_target = wrap(yaw_target - target_yaw_speed, -std::numbers::pi_v<float>, std::numbers::pi_v<float>);
+
+    roll = roll_ + (left_leg.getPosition().q - right_leg.getPosition().q) / 2;
+    // unit: m/s, 14.8为减速比,0.065为轮子半径
+    speed = (left_wheel.speed - right_wheel.speed) / 2 / 14.8f * 0.065f;
+    x += speed / ctrl_frequency;
+    x = std::clamp(x, -0.5f, 0.5f);
+    droll = (roll - last_roll) * ctrl_frequency;
+    last_roll = roll;
+
+    torque = -(K[0] * x + K[1] * (speed + target_speed) + K[2] * (roll - balance_angle) + K[3] * droll);
+
+    const float yaw_torque = yaw_pid.calc(wrap(yaw - yaw_target, -std::numbers::pi_v<float>,
+                                               std::numbers::pi_v<float>));
+    left_wheel.ctrl(torque + yaw_torque);
+    right_wheel.ctrl(-torque + yaw_torque);
+
+    static uint8_t TxBuffer[8];
+    /*定义CAN数据包头*/
+    static FDCAN_TxHeaderTypeDef TxHeader = {
+        0x200, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_8, FDCAN_ESI_ACTIVE,
+        FDCAN_BRS_OFF,FDCAN_CLASSIC_CAN, FDCAN_NO_TX_EVENTS, 0
+    };
+    while (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &TxHeader, TxBuffer) != HAL_OK) {}
+
+
+    // 腿部控制
+    constexpr float max_leg_length = 0.325f;
+    constexpr float min_leg_length = 0.225f;
+    static bool flag = true;
+    // 分成500Hz错峰控制
+    if (flag) {
+        // roll轴平衡
+        const auto leg_angle_diff = roll_pid.calc(-pitch);
+        height_pidL.SetTarget(std::clamp((max_leg_length + min_leg_length) / 2 - leg_angle_diff,
+                                         min_leg_length, max_leg_length));
+        height_pidR.SetTarget(std::clamp((max_leg_length + min_leg_length) / 2 + leg_angle_diff,
+                                         min_leg_length, max_leg_length));
+        // pitch轴平衡
+        auto leg_angle = pitch_pid.calc(roll_);
+        leg_position_pidL.SetTarget(-leg_angle);
+        leg_position_pidR.SetTarget(leg_angle);
+    }
+    if (flag) {
+        auto [length,angle] = left_leg.getPosition();
+        left_leg.setTorque({34.0f + height_pidL.calc(length), leg_position_pidL.calc(angle)});
+    } else {
+        auto [length,angle] = right_leg.getPosition();
+        right_leg.setTorque({34.0f + height_pidR.calc(length), leg_position_pidR.calc(angle)});
+    }
+    flag = !flag;
+}

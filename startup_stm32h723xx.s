@@ -81,6 +81,22 @@ LoopCopyDataInit:
   adds r4, r0, r3
   cmp r4, r1
   bcc CopyDataInit
+/* Copy the data segment initializers from flash to SRAM */
+  ldr r0, =_sdata_D1
+  ldr r1, =_edata_D1
+  ldr r2, =_sidata_D1
+  movs r3, #0
+  b LoopCopyData_D1Init
+
+CopyData_D1Init:
+  ldr r4, [r2, r3]
+  str r4, [r0, r3]
+  adds r3, r3, #4
+
+LoopCopyData_D1Init:
+  adds r4, r0, r3
+  cmp r4, r1
+  bcc CopyData_D1Init
 /* Zero fill the bss segment. */
   ldr r2, =_sbss
   ldr r4, =_ebss
@@ -94,6 +110,20 @@ FillZerobss:
 LoopFillZerobss:
   cmp r2, r4
   bcc FillZerobss
+
+/* Zero fill the bss_D1 segment. */
+  ldr r2, =_sbss_D1
+  ldr r4, =_ebss_D1
+  movs r3, #0
+  b LoopFillZerobss_D1
+
+FillZerobss_D1:
+  str  r3, [r2]
+  adds r2, r2, #4
+
+LoopFillZerobss_D1:
+  cmp r2, r4
+  bcc FillZerobss_D1
 
 /* Call static constructors */
     bl __libc_init_array

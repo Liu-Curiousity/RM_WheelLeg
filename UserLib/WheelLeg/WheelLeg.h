@@ -59,16 +59,25 @@ private:
 
 class WheelLeg {
 public:
-    WheelLeg(const GM3508& left_wheel, const GM3508& right_wheel, Leg left_leg, Leg right_leg) :
+    WheelLeg(const uint16_t ctrl_frequency,
+             const GM3508& left_wheel, const GM3508& right_wheel,
+             const Leg left_leg, const Leg right_leg) :
+        ctrl_frequency(ctrl_frequency),
         left_leg(left_leg), right_leg(right_leg),
         left_wheel(left_wheel), right_wheel(right_wheel) {}
 
     ~WheelLeg() = default;
 
-    float weight{7.0f}; // 整车质量,单位kg
 
     void enable();
     void disable();
+
+    void ctrl_isr(float yaw, float roll, float pitch, float target_speed, float target_yaw_speed);
+
+    static float wrap(float value, float min, float max);
+
+    const uint16_t ctrl_frequency; // 控制频率,单位Hz
+    float weight{7.0f};            // 整车质量,单位kg
 
     // private:
     Leg left_leg, right_leg;

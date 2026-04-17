@@ -19,16 +19,21 @@ class ET08A {
 public:
     ET08A() = default;
 
-    //摇杆
+    // 摇杆
     int16_t lx{};
     int16_t ly{};
     int16_t rx{};
     int16_t ry{};
-    //拨杆开关
+    // 拨杆开关
     int8_t sa{};
     int8_t sb{};
     int8_t sc{};
     int8_t sd{};
+    // 其他
+    int16_t ld{};
+    int16_t rd{};
+    int16_t t2{};
+    int16_t t3{};
 
     void decode(uint8_t rx_buff[12]);
 };
