@@ -53,6 +53,7 @@ void WheelLeg::enable() {
     right_leg.enable();
     left_wheel.enable();
     right_wheel.enable();
+    enabled = true;
 }
 
 void WheelLeg::disable() {
@@ -60,15 +61,8 @@ void WheelLeg::disable() {
     right_leg.disable();
     left_wheel.disable();
     right_wheel.disable();
+    enabled = false;
 }
-
-float speed;
-float x = 0.0f;
-float roll;
-float last_roll = 0.0f;
-float droll;
-
-float torque;
 
 #include "PID/PID.h"
 
@@ -120,24 +114,26 @@ PID roll_pid{
     0.1f, -0.1f
 };
 
-void WheelLeg::ctrl_isr(const float yaw, float roll_, float pitch, float target_speed, float target_yaw_speed) {
+void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch,
+                        const float target_speed, const float target_yaw_speed, const float target_leg_length) {
     // 轮子控制
     static float yaw_target = 0;
-    constexpr float K[4]{-0.0911f, -0.1821f, 0.7f, 0.09f};
+    constexpr float K[4]{0.0911f, 0.1821f, 0.7f, 0.09f};
     constexpr float balance_angle = 0.21f;
+
+    static float x = 0.0f;
+    static float last_theta = 0.0f;
+    static float dtheta = 0.0f;
 
     yaw_target = wrap(yaw_target - target_yaw_speed, -std::numbers::pi_v<float>, std::numbers::pi_v<float>);
 
-    roll = roll_ + (left_leg.getPosition().q - right_leg.getPosition().q) / 2;
-    // unit: m/s, 14.8为减速比,0.065为轮子半径
-    speed = (left_wheel.speed - right_wheel.speed) / 2 / 14.8f * 0.065f;
-    x += speed / ctrl_frequency;
-    x = std::clamp(x, -0.5f, 0.5f);
-    droll = (roll - last_roll) * ctrl_frequency;
-    last_roll = roll;
+    theta = pitch + (left_leg.getPosition().q - right_leg.getPosition().q) / 2; // unit: rad, 与垂直方向的夹角, 前倾为正
+    speed = (right_wheel.speed - left_wheel.speed) / 2 / 14.8f * 0.065f;        // unit: m/s, 14.8为减速比,0.065为轮子半径
+    x = std::clamp(x + speed / ctrl_frequency, -0.5f, 0.5f);                    // unit: m, 底盘位移, 前方为正
+    dtheta = (theta - last_theta) * ctrl_frequency;                             // unit: rad/s, 倾角变化率
+    last_theta = theta;
 
-    torque = -(K[0] * x + K[1] * (speed + target_speed) + K[2] * (roll - balance_angle) + K[3] * droll);
-
+    const float torque = -(K[0] * x + K[1] * (speed - target_speed) + K[2] * (theta - balance_angle) + K[3] * dtheta);
     const float yaw_torque = yaw_pid.calc(wrap(yaw - yaw_target, -std::numbers::pi_v<float>,
                                                std::numbers::pi_v<float>));
     left_wheel.ctrl(torque + yaw_torque);
@@ -149,7 +145,11 @@ void WheelLeg::ctrl_isr(const float yaw, float roll_, float pitch, float target_
         0x200, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_8, FDCAN_ESI_ACTIVE,
         FDCAN_BRS_OFF,FDCAN_CLASSIC_CAN, FDCAN_NO_TX_EVENTS, 0
     };
-    while (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &TxHeader, TxBuffer) != HAL_OK) {}
+    TxBuffer[4] = left_wheel.current_to_ctrl >> 8;
+    TxBuffer[5] = left_wheel.current_to_ctrl & 0xFF;
+    TxBuffer[6] = right_wheel.current_to_ctrl >> 8;
+    TxBuffer[7] = right_wheel.current_to_ctrl & 0xFF;
+    while (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan2, &TxHeader, TxBuffer) != HAL_OK) {}
 
 
     // 腿部控制
@@ -159,13 +159,11 @@ void WheelLeg::ctrl_isr(const float yaw, float roll_, float pitch, float target_
     // 分成500Hz错峰控制
     if (flag) {
         // roll轴平衡
-        const auto leg_angle_diff = roll_pid.calc(-pitch);
-        height_pidL.SetTarget(std::clamp((max_leg_length + min_leg_length) / 2 - leg_angle_diff,
-                                         min_leg_length, max_leg_length));
-        height_pidR.SetTarget(std::clamp((max_leg_length + min_leg_length) / 2 + leg_angle_diff,
-                                         min_leg_length, max_leg_length));
+        const auto leg_angle_diff = roll_pid.calc(roll);
+        height_pidL.SetTarget(std::clamp(target_leg_length - leg_angle_diff, min_leg_length, max_leg_length));
+        height_pidR.SetTarget(std::clamp(target_leg_length + leg_angle_diff, min_leg_length, max_leg_length));
         // pitch轴平衡
-        auto leg_angle = pitch_pid.calc(roll_);
+        auto leg_angle = pitch_pid.calc(pitch);
         leg_position_pidL.SetTarget(-leg_angle);
         leg_position_pidR.SetTarget(leg_angle);
     }

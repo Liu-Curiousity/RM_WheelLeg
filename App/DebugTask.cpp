@@ -6,10 +6,10 @@
 #include "DM_Motor.h"
 #include "GM3508.h"
 #include "ET08A.h"
-#include "PID/PID.h"
 #include "tim.h"
 #include "usart.h"
 #include "BMI088.h"
+#include "WheelLeg.h"
 
 extern BMI088 bmi088;
 
@@ -29,8 +29,6 @@ GM3508 WheelMotors[2]{
     GM3508(&hfdcan2, 0x4)
 };
 
-#include "WheelLeg.h"
-
 WheelLeg wheel_leg(1000,
                    WheelMotors[0], WheelMotors[1],
                    Leg(LegMotors[3], LegMotors[0]),
@@ -46,25 +44,23 @@ void StartDebugTask(void *argument) {
     status = HAL_UARTEx_ReceiveToIdle_DMA(&huart5, UART5_RxBuffer, sizeof(UART5_RxBuffer)); // 开启DBUS接收
     __HAL_DMA_DISABLE_IT(huart5.hdmarx, DMA_IT_HT);                                         // 关闭DMA半传输中断
 
-    // LegMotors[0].set_pos_zero();
-    // LegMotors[1].set_pos_zero();
-    // LegMotors[2].set_pos_zero();
-    // LegMotors[3].set_pos_zero();
-    // while (true) {
-    //     osDelay(100);
-    // }
-
-    // wheel_leg.enable();
+    wheel_leg.enable();
     osDelay(1000);
     HAL_TIM_Base_Start_IT(&htim6);
     osDelay(2000);
 
     while (true) {
         while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {}
-        // if (et08a.sa != 2 || et08a.sd != 2) {
-        //      wheel_leg.disable();
-        // }
-        wheel_leg.ctrl_isr(bmi088.yaw, bmi088.roll, bmi088.pitch, et08a.ly / 400.0f, et08a.rx / 200'000.0);
+        if (et08a.sa != 2 || et08a.sd != 2) {
+            wheel_leg.left_wheel.disable();
+            wheel_leg.right_wheel.disable();
+        } else {
+            wheel_leg.left_wheel.enable();
+            wheel_leg.right_wheel.enable();
+        }
+        wheel_leg.ctrl_isr(bmi088.yaw, -bmi088.pitch, -bmi088.roll,
+                           et08a.ly / 400.0f, et08a.rx / 200'000.0,
+                           et08a.ld / 200.0f * 0.05f + 0.275f);
     }
 }
 
@@ -92,76 +88,7 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
     }
 }
 
-// PID leg_position_pidL{
-//     PID::PID_type::position_type,
-//     10.0, 0.0f, 600.0f,
-//     20.0f, -20.0f,
-//     10.0f, -10.0f
-// };
-// PID leg_position_pidR{
-//     PID::PID_type::position_type,
-//     10.0, 0.0f, 600.0f,
-//     20.0f, -20.0f,
-//     10.0f, -10.0f
-// };
-//
-// PID pitch_pid{
-//     PID::PID_type::position_type,
-//     3.0f, 0.00001f, 0.0f,
-//     1000, -1000,
-//     0.5f, -0.5f
-// };
-//
-// PID height_pidL{
-//     PID::PID_type::position_type,
-//     50.0f, 0.0f, 1450.0f,
-//     0.05f, -0.05f,
-//     5.0f, -5.0f
-// };
-//
-// PID height_pidR{
-//     PID::PID_type::position_type,
-//     50.0f, 0.0f, 1450.0f,
-//     0.05f, -0.05f,
-//     5.0f, -5.0f
-// };
-//
-// PID roll_pid{
-//     PID::PID_type::position_type,
-//     0.25f, 0.0005f, 0.0f,
-//     10, -10,
-//     0.1f, -0.1f
-// };
-
-void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
-    // constexpr float max_leg_length = 0.325f;
-    // constexpr float min_leg_length = 0.225f;
-    // static bool flag = true;
-    // // 1000Hz
-    // if (htim == &htim6) {
-    //     // 分成500Hz错峰控制
-    //     if (flag) {
-    //         // roll轴平衡
-    //         const auto leg_angle_diff = roll_pid.calc(-bmi088.pitch);
-    //         height_pidL.SetTarget(std::clamp((max_leg_length + min_leg_length) / 2 - leg_angle_diff,
-    //                                          min_leg_length, max_leg_length));
-    //         height_pidR.SetTarget(std::clamp((max_leg_length + min_leg_length) / 2 + leg_angle_diff,
-    //                                          min_leg_length, max_leg_length));
-    //         // pitch轴平衡
-    //         auto leg_angle = pitch_pid.calc(bmi088.roll);
-    //         leg_position_pidL.SetTarget(-leg_angle);
-    //         leg_position_pidR.SetTarget(leg_angle);
-    //     }
-    //     if (flag) {
-    //         auto [length,angle] = wheel_leg.left_leg.getPosition();
-    //         wheel_leg.left_leg.setTorque({34.0f + height_pidL.calc(length), leg_position_pidL.calc(angle)});
-    //     } else {
-    //         auto [length,angle] = wheel_leg.right_leg.getPosition();
-    //         wheel_leg.right_leg.setTorque({34.0f + height_pidR.calc(length), leg_position_pidR.calc(angle)});
-    //     }
-    //     flag = !flag;
-    // }
-}
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {}
 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
     if (huart->Instance == huart5.Instance) {
