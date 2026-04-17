@@ -40,9 +40,10 @@ public:
     float angle{0.0f};  // 位置,单位:rad
     float speed{0.0f};  // 速度,单位:rad/s
     float torque{0.0f}; // 力矩,单位:N·m
+    bool enabled{false};
 
-    void enable() const;
-    void disable() const;
+    void enable();
+    void disable();
     void clear_error() const;
     void set_pos_zero() const;
 
@@ -64,7 +65,6 @@ private:
     inline static uint8_t TxBuffer[8];
 
     void canx_send_data() const {
-        static uint8_t TxBuffer[8];
         /*定义CAN数据包头*/
         static FDCAN_TxHeaderTypeDef TxHeader = {
             0x200, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_8, FDCAN_ESI_ACTIVE,

@@ -17,6 +17,7 @@
 #include <numbers>
 
 #include "DM_Motor.h"
+#include "GM3508.h"
 
 struct dqDomain {
     float d; // m, m/s, N
@@ -30,34 +31,26 @@ public:
     static constexpr float LEG_LENGTH_1 = 0.195f; // 上腿长度(m)
     static constexpr float LEG_LENGTH_2 = 0.225f; // 下腿长度(m)
 
-    dqDomain getPosition() {
-        float theta = (LegMotor2.angle - LegMotor1.angle) / 2;
-        theta += 0.75f; // 调整零位,TODO: 需要改电机零点
-        float sin_theta = sin(theta);
-        float cos_theta = cos(theta);
-        float leg_length = LEG_LENGTH_1 * cos_theta + sqrt(
-                               LEG_LENGTH_2 * LEG_LENGTH_2 - LEG_LENGTH_1 * LEG_LENGTH_1 * sin_theta * sin_theta);
-        return {leg_length, LegMotor1.angle + LegMotor2.angle};
-    }
+    void enable() const;
+    void disable() const;
 
-    dqDomain getSpeed() {
-        float theta = (LegMotor2.angle - LegMotor1.angle) / 2;
-        theta += 0.75f; // 调整零位,TODO: 需要改电机零点
-        float sin_theta = sin(theta);
-        float cos_theta = cos(theta);
-        float leg_speed = (LegMotor1.speed - LegMotor2.speed) / 2 * -sin_theta *
-                          (LEG_LENGTH_1 + LEG_LENGTH_1 * LEG_LENGTH_1 * cos_theta /
-                           sqrt(LEG_LENGTH_2 * LEG_LENGTH_2 - LEG_LENGTH_1 * LEG_LENGTH_1 * sin_theta * sin_theta));
-        return {leg_speed, LegMotor1.speed + LegMotor2.speed};
-    }
+    /**
+     * @brief 获取腿部的位置
+     * @return dqDomain d轴为腿长, q轴为大臂夹角,单位分别为 m 和 rad
+     */
+    [[nodiscard]] dqDomain getPosition() const;
 
-    void setTorque(dqDomain torque) {
-        float theta = (LegMotor1.angle - LegMotor2.angle) / 2;
-        theta += 0.75f; // 调整零位,TODO: 需要改电机零点
-        float _torque = torque.d / 2 / sin(theta) / LEG_LENGTH_1;
-        LegMotor1.mit_ctrl(0, 0, 0, 0, torque.q + _torque);
-        LegMotor2.mit_ctrl(0, 0, 0, 0, torque.q - _torque);
-    }
+    /**
+     * @brief 获取腿部的速度
+     * @return dqDomain d轴为腿部伸缩速度, q轴为腿部旋转速度,单位分别为 m/s和 rad/s
+     */
+    [[nodiscard]] dqDomain getSpeed() const;
+
+    /**
+     * @brief 设置腿部的力
+     * @param torque d轴为法向力, q轴为转矩,单位分别为 N和 N·m
+     */
+    void setTorque(dqDomain torque) const;
 
 private:
     DM_Motor& LegMotor1;
@@ -66,10 +59,20 @@ private:
 
 class WheelLeg {
 public:
-    WheelLeg();
-    ~WheelLeg();
+    WheelLeg(const GM3508& left_wheel, const GM3508& right_wheel, Leg left_leg, Leg right_leg) :
+        left_leg(left_leg), right_leg(right_leg),
+        left_wheel(left_wheel), right_wheel(right_wheel) {}
 
-private:
+    ~WheelLeg() = default;
+
+    float weight{7.0f}; // 整车质量,单位kg
+
+    void enable();
+    void disable();
+
+    // private:
+    Leg left_leg, right_leg;
+    GM3508 left_wheel, right_wheel;
 };
 
 #endif //WHEELLEG_WHEELLEG_H

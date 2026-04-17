@@ -40,7 +40,7 @@ float DM_Motor::uint_to_float(const int x_int, const float x_min, const float x_
     return ((float)x_int) * span / ((float)((1 << bits) - 1)) + offset;
 }
 
-void DM_Motor::enable() const {
+void DM_Motor::enable() {
     TxBuffer[0] = 0xFF;
     TxBuffer[1] = 0xFF;
     TxBuffer[2] = 0xFF;
@@ -50,9 +50,10 @@ void DM_Motor::enable() const {
     TxBuffer[6] = 0xFF;
     TxBuffer[7] = 0xFC;
     canx_send_data();
+    enabled = true;
 }
 
-void DM_Motor::disable() const {
+void DM_Motor::disable() {
     TxBuffer[0] = 0xFF;
     TxBuffer[1] = 0xFF;
     TxBuffer[2] = 0xFF;
@@ -62,6 +63,7 @@ void DM_Motor::disable() const {
     TxBuffer[6] = 0xFF;
     TxBuffer[7] = 0xFD;
     canx_send_data();
+    enabled = false;
 }
 
 void DM_Motor::clear_error() const {
