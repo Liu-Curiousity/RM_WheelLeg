@@ -26,7 +26,7 @@ dqDomain Leg::getPosition() const {
     const float cos_theta = cos(theta);
     const float leg_length = LEG_LENGTH_1 * cos_theta + sqrt(
                                  LEG_LENGTH_2 * LEG_LENGTH_2 - LEG_LENGTH_1 * LEG_LENGTH_1 * sin_theta * sin_theta);
-    return {leg_length, LegMotor1.angle + LegMotor2.angle};
+    return {leg_length, (LegMotor1.angle + LegMotor2.angle) / 2};
 }
 
 dqDomain Leg::getSpeed() const {
@@ -37,7 +37,7 @@ dqDomain Leg::getSpeed() const {
     const float leg_speed = (LegMotor1.speed - LegMotor2.speed) / 2 * -sin_theta *
                             (LEG_LENGTH_1 + LEG_LENGTH_1 * LEG_LENGTH_1 * cos_theta /
                              sqrt(LEG_LENGTH_2 * LEG_LENGTH_2 - LEG_LENGTH_1 * LEG_LENGTH_1 * sin_theta * sin_theta));
-    return {leg_speed, LegMotor1.speed + LegMotor2.speed};
+    return {leg_speed, (LegMotor1.speed + LegMotor2.speed) / 2};
 }
 
 void Leg::setTorque(const dqDomain torque) const {
@@ -119,7 +119,7 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch,
     // 轮子控制
     static float yaw_target = 0;
     constexpr float K[4]{0.0911f, 0.1821f, 0.7f, 0.09f};
-    constexpr float balance_angle = 0.21f;
+    constexpr float balance_angle = 0.15f;
 
     static float x = 0.0f;
     static float last_theta = 0.0f;
