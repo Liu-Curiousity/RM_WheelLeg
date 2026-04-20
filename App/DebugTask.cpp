@@ -44,7 +44,14 @@ void StartDebugTask(void *argument) {
     status = HAL_UARTEx_ReceiveToIdle_DMA(&huart5, UART5_RxBuffer, sizeof(UART5_RxBuffer)); // 开启DBUS接收
     __HAL_DMA_DISABLE_IT(huart5.hdmarx, DMA_IT_HT);                                         // 关闭DMA半传输中断
 
+    // LegMotors[0].set_pos_zero();
+    // LegMotors[1].set_pos_zero();
+    // LegMotors[2].set_pos_zero();
+    // LegMotors[3].set_pos_zero();
+    // while (true);
+
     wheel_leg.enable();
+    wheel_leg.right_leg.setTorque({0, 0});
     osDelay(1000);
     HAL_TIM_Base_Start_IT(&htim6);
     osDelay(2000);
@@ -60,7 +67,7 @@ void StartDebugTask(void *argument) {
         }
         wheel_leg.ctrl_isr(bmi088.yaw, -bmi088.pitch, -bmi088.roll,
                            et08a.ly / 400.0f, et08a.rx / 200'000.0,
-                           et08a.ld / 200.0f * 0.05f + 0.275f);
+                           et08a.ld / 400.0f + 0.5f);
     }
 }
 

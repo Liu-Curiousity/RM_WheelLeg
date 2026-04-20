@@ -75,22 +75,22 @@ PID yaw_pid{
 
 PID leg_position_pidL{
     PID::PID_type::position_type,
-    10.0, 0.0f, 600.0f,
+    70.0, 0.0f, 2000.0f,
     20.0f, -20.0f,
-    10.0f, -10.0f
+    30.0f, -30.0f
 };
 PID leg_position_pidR{
     PID::PID_type::position_type,
-    10.0, 0.0f, 600.0f,
+    70.0, 0.0f, 2000.0f,
     20.0f, -20.0f,
-    10.0f, -10.0f
+    30.0f, -30.0f
 };
 
 PID pitch_pid{
     PID::PID_type::position_type,
-    3.0f, 0.00001f, 0.0f,
-    1000, -1000,
-    0.5f, -0.5f
+    1.0f, 0.1f, 0.0f,
+    10, -10,
+    std::numbers::pi_v<float> / 4, -std::numbers::pi_v<float> / 4
 };
 
 PID height_pidL{
@@ -109,17 +109,26 @@ PID height_pidR{
 
 PID roll_pid{
     PID::PID_type::position_type,
-    0.25f, 0.0005f, 0.0f,
+    0.25f, 0.001f, 0.0f,
     10, -10,
     0.1f, -0.1f
 };
 
+/**
+ *
+ * @param yaw yaw轴弧度，单位：rad
+ * @param roll roll轴弧度，单位：rad
+ * @param pitch pitch轴弧度，单位：rad
+ * @param target_speed 目标速度，单位m/s
+ * @param target_yaw_speed 目标yaw速度，单位rad/s
+ * @param target_leg_length 目标腿长，范围0~1
+ */
 void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch,
                         const float target_speed, const float target_yaw_speed, const float target_leg_length) {
     // 轮子控制
     static float yaw_target = 0;
     constexpr float K[4]{0.0911f, 0.1821f, 0.7f, 0.09f};
-    constexpr float balance_angle = 0.15f;
+    constexpr float balance_angle = 0.1f;
 
     static float x = 0.0f;
     static float last_theta = 0.0f;
@@ -153,15 +162,19 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch,
 
 
     // 腿部控制
-    constexpr float max_leg_length = 0.325f;
+    constexpr float max_leg_length = 0.345f;
     constexpr float min_leg_length = 0.225f;
     static bool flag = true;
     // 分成500Hz错峰控制
     if (flag) {
         // roll轴平衡
         const auto leg_angle_diff = roll_pid.calc(roll);
-        height_pidL.SetTarget(std::clamp(target_leg_length - leg_angle_diff, min_leg_length, max_leg_length));
-        height_pidR.SetTarget(std::clamp(target_leg_length + leg_angle_diff, min_leg_length, max_leg_length));
+        height_pidL.SetTarget(std::clamp(
+            min_leg_length + (max_leg_length - min_leg_length) * target_leg_length - leg_angle_diff, min_leg_length,
+            max_leg_length));
+        height_pidR.SetTarget(std::clamp(
+            min_leg_length + (max_leg_length - min_leg_length) * target_leg_length + leg_angle_diff, min_leg_length,
+            max_leg_length));
         // pitch轴平衡
         auto leg_angle = pitch_pid.calc(pitch);
         leg_position_pidL.SetTarget(-leg_angle);
@@ -169,10 +182,18 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch,
     }
     if (flag) {
         auto [length,angle] = left_leg.getPosition();
-        left_leg.setTorque({34.0f + height_pidL.calc(length), leg_position_pidL.calc(angle)});
+        left_leg.setTorque({
+            weight * 10 / 2 * cos(pitch + angle) + height_pidL.calc(length),
+            -weight * 10 / 2 * sin(pitch + angle) * length + leg_position_pidL.calc(angle)
+        });
+        // left_leg.setTorque({weight * 10 / 2 + height_pidL.calc(length), leg_position_pidL.calc(angle)});
     } else {
         auto [length,angle] = right_leg.getPosition();
-        right_leg.setTorque({34.0f + height_pidR.calc(length), leg_position_pidR.calc(angle)});
+        right_leg.setTorque({
+            weight * 10 / 2 * cos(pitch - angle) + height_pidR.calc(length),
+            weight * 10 / 2 * sin(pitch - angle) * length + leg_position_pidR.calc(angle)
+        });
+        // right_leg.setTorque({weight * 10 / 2 + height_pidR.calc(length), leg_position_pidR.calc(angle)});
     }
     flag = !flag;
 }
