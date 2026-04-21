@@ -35,11 +35,10 @@ WheelLeg wheel_leg(1000,
                    Leg(LegMotors[1], LegMotors[2]));
 HAL_StatusTypeDef status;
 
+void FDCAN_Init();
+
 void StartDebugTask(void *argument) {
-    HAL_FDCAN_ActivateNotification(&hfdcan1, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0);
-    HAL_FDCAN_Start(&hfdcan1);
-    HAL_FDCAN_ActivateNotification(&hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0);
-    HAL_FDCAN_Start(&hfdcan2);
+    FDCAN_Init();
 
     status = HAL_UARTEx_ReceiveToIdle_DMA(&huart5, UART5_RxBuffer, sizeof(UART5_RxBuffer)); // 开启DBUS接收
     __HAL_DMA_DISABLE_IT(huart5.hdmarx, DMA_IT_HT);                                         // 关闭DMA半传输中断
@@ -71,25 +70,86 @@ void StartDebugTask(void *argument) {
     }
 }
 
+void FDCAN_Init() {
+    FDCAN_FilterTypeDef sFilterConfig;
+    /* Configure Rx filter */
+    sFilterConfig.IdType = FDCAN_STANDARD_ID;
+    sFilterConfig.FilterIndex = 0;
+    sFilterConfig.FilterType = FDCAN_FILTER_RANGE;
+    sFilterConfig.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
+    sFilterConfig.FilterID1 = 0x00000000;
+    sFilterConfig.FilterID2 = 0x000007FF;
+    if (HAL_FDCAN_ConfigFilter(&hfdcan1, &sFilterConfig) != HAL_OK) {
+        Error_Handler();
+    }
+    if (HAL_FDCAN_ActivateNotification(&hfdcan1, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0) != HAL_OK) {
+        Error_Handler();
+    }
+    if (HAL_FDCAN_ConfigGlobalFilter(&hfdcan1, FDCAN_REJECT, FDCAN_REJECT, FDCAN_FILTER_REMOTE, FDCAN_FILTER_REMOTE) !=
+        HAL_OK) {
+        Error_Handler();
+    }
+    if (HAL_FDCAN_Start(&hfdcan1) != HAL_OK) {
+        Error_Handler();
+    }
+
+    sFilterConfig.IdType = FDCAN_STANDARD_ID;
+    sFilterConfig.FilterIndex = 1;
+    sFilterConfig.FilterType = FDCAN_FILTER_RANGE;
+    sFilterConfig.FilterConfig = FDCAN_FILTER_TO_RXFIFO1;
+    sFilterConfig.FilterID1 = 0x00000000;
+    sFilterConfig.FilterID2 = 0x000007FF;
+    if (HAL_FDCAN_ConfigFilter(&hfdcan2, &sFilterConfig) != HAL_OK) {
+        Error_Handler();
+    }
+    if (HAL_FDCAN_ActivateNotification(&hfdcan2, FDCAN_IT_RX_FIFO1_NEW_MESSAGE, 1) != HAL_OK) {
+        Error_Handler();
+    }
+    if (HAL_FDCAN_ConfigGlobalFilter(&hfdcan2, FDCAN_REJECT, FDCAN_REJECT, FDCAN_FILTER_REMOTE, FDCAN_FILTER_REMOTE) !=
+        HAL_OK) {
+        Error_Handler();
+    }
+    if (HAL_FDCAN_Start(&hfdcan2) != HAL_OK) {
+        Error_Handler();
+    }
+}
+
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs) {
-    static FDCAN_RxHeaderTypeDef RxHeader;
-    /*如果FIFO中有数据*/
-    if (HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0)) {
-        /*读取数据*/
-        uint8_t rx_data[8];
-        HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &RxHeader, rx_data);
-        if (hfdcan == &hfdcan1) {
-            if (RxHeader.Identifier == 0x70) {
-                LegMotors[0].update(rx_data);
-                LegMotors[1].update(rx_data);
-                LegMotors[2].update(rx_data);
-                LegMotors[3].update(rx_data);
+    // 如果是新消息中断,则处理消息
+    if (RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) {
+        static FDCAN_RxHeaderTypeDef RxHeader;
+        /*如果FIFO中有数据*/
+        if (HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0)) {
+            /*读取数据*/
+            uint8_t rx_data[8];
+            HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &RxHeader, rx_data);
+            if (hfdcan == &hfdcan1) {
+                if (RxHeader.Identifier == 0x70) {
+                    LegMotors[0].update(rx_data);
+                    LegMotors[1].update(rx_data);
+                    LegMotors[2].update(rx_data);
+                    LegMotors[3].update(rx_data);
+                }
             }
-        } else if (hfdcan == &hfdcan2) {
-            if (RxHeader.Identifier == 0x200 + WheelMotors[0].id) {
-                WheelMotors[0].update(rx_data);
-            } else if (RxHeader.Identifier == 0x200 + WheelMotors[1].id) {
-                WheelMotors[1].update(rx_data);
+        }
+    }
+}
+
+void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs) {
+    // 如果是新消息中断,则处理消息
+    if (RxFifo1ITs & FDCAN_IT_RX_FIFO1_NEW_MESSAGE) {
+        static FDCAN_RxHeaderTypeDef RxHeader;
+        /*如果FIFO中有数据*/
+        if (HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO1)) {
+            /*读取数据*/
+            uint8_t rx_data[8];
+            HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO1, &RxHeader, rx_data);
+            if (hfdcan == &hfdcan2) {
+                if (RxHeader.Identifier == 0x200 + WheelMotors[0].id) {
+                    WheelMotors[0].update(rx_data);
+                } else if (RxHeader.Identifier == 0x200 + WheelMotors[1].id) {
+                    WheelMotors[1].update(rx_data);
+                }
             }
         }
     }
