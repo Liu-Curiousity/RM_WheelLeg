@@ -58,6 +58,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
         # Add user sources here
         App/DebugTask.cpp
         App/IMU_Task.cpp
+        App/MoveCtrlTask.cpp
 )
 
 # Add include paths

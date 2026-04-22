@@ -3,7 +3,8 @@
 //
 
 #include "GM3508.h"
-#include <cmath>
+
+extern GM3508 WheelMotors[2];
 
 void GM3508::enable() {
     enabled = true;
@@ -12,6 +13,16 @@ void GM3508::enable() {
 void GM3508::disable() {
     enabled = false;
 }
+
+void GM3508::setTorque(const float torque) {
+    if (enabled) {
+        constexpr float k = 0.0202; // 转矩常数,单位:N·m/A,根据电机规格书填写
+        // 转换为控制值,最大电流为20A,对应16384的控制值
+        current_to_ctrl = std::ranges::clamp(torque / k / 20 * 16384, -16384.0f, 16384.0f);
+    } else {
+        current_to_ctrl = 0;
+    }
+};
 
 void GM3508::update(const uint8_t *rx_data) {
     // Expecting exactly 8 bytes: DATA[0]..DATA[7]
@@ -49,4 +60,20 @@ void GM3508::update(const uint8_t *rx_data) {
     int16_t cur_s = static_cast<int16_t>(current_u);
     constexpr float RAW_TO_AMP = 0.001f;             // assume raw unit = mA -> A (adjust if different)
     torque = static_cast<float>(cur_s) * RAW_TO_AMP; // currently represents current in A; to get N·m apply Kt
+}
+
+void GM3508::send_message() {
+    static uint8_t TxBuffer[8] = {0}; // 8 bytes for the CAN data payload
+    /*定义CAN数据包头*/
+    static FDCAN_TxHeaderTypeDef TxHeader = {
+        0x200, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_8, FDCAN_ESI_ACTIVE,
+        FDCAN_BRS_OFF,FDCAN_CLASSIC_CAN, FDCAN_NO_TX_EVENTS, 0
+    };
+    for (const auto& wheel_motor : WheelMotors) {
+        if (wheel_motor.id >= 1 && wheel_motor.id <= 4) {
+            TxBuffer[2 * wheel_motor.id - 2] = wheel_motor.current_to_ctrl >> 8;
+            TxBuffer[2 * wheel_motor.id - 1] = wheel_motor.current_to_ctrl & 0xFF;
+        }
+    }
+    while (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan2, &TxHeader, TxBuffer) != HAL_OK) {}
 }

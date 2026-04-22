@@ -62,7 +62,7 @@ public:
 private:
     FDCAN_HandleTypeDef *hcan{};
 
-    inline static uint8_t TxBuffer[8];
+    inline static uint8_t TxBuffer[8]{};
 
     void canx_send_data() const {
         /*定义CAN数据包头*/

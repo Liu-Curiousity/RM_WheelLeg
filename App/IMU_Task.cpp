@@ -44,7 +44,7 @@ BMI088 bmi088;
   * @param[in]      argument: NULL
   * @retval         none
   */
-void InsTask(void *argument) {
+void StartInsTask(void *argument) {
     while (bmi088.init()) {
         osDelay(100);
     }
@@ -62,7 +62,7 @@ void InsTask(void *argument) {
         AHRS.update(bmi088.gyro[0], bmi088.gyro[1], bmi088.gyro[2],
                     bmi088.accel[0], bmi088.accel[1], bmi088.accel[2]);
         bmi088.update_euler_angle(AHRS.q);
-        xTaskNotifyGive((TaskHandle_t)DebugTaskHandle);
+        xTaskNotifyGive((TaskHandle_t)MoveCtrlTaskHandle);
     }
 }
 
@@ -90,7 +90,7 @@ void HAL_SPI_TxRxCpltCallback(SPI_HandleTypeDef *hspi) {
             HAL_GPIO_WritePin(SPI2_CS1_GPIO_Port, SPI2_CS1_Pin, GPIO_PIN_SET);
             if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) {
                 static BaseType_t xHigherPriorityTaskWoken;
-                vTaskNotifyGiveFromISR(static_cast<TaskHandle_t>(InsHandle), &xHigherPriorityTaskWoken);
+                vTaskNotifyGiveFromISR(static_cast<TaskHandle_t>(InsTaskHandle), &xHigherPriorityTaskWoken);
                 portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
             }
         }

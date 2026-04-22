@@ -16,6 +16,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "PID/PID.h"
 #include "DM_Motor.h"
 #include "GM3508.h"
 
@@ -59,32 +60,69 @@ private:
 
 class WheelLeg {
 public:
+    /**
+     *
+     * @param ctrl_frequency 控制频率
+     * @param left_wheel 左轮电机
+     * @param right_wheel 右轮电机
+     * @param left_leg 左腿
+     * @param right_leg 右腿
+     * @param PID_wheel_speed 轮子PID
+     */
     WheelLeg(const uint16_t ctrl_frequency,
              GM3508& left_wheel, GM3508& right_wheel,
-             const Leg left_leg, const Leg right_leg) :
+             const Leg left_leg, const Leg right_leg,
+             const PID& PID_wheel_speed) :
         ctrl_frequency(ctrl_frequency),
         left_leg(left_leg), right_leg(right_leg),
-        left_wheel(left_wheel), right_wheel(right_wheel) {}
+        left_wheel(left_wheel), right_wheel(right_wheel),
+        PID_wheel_speed_l(PID_wheel_speed), PID_wheel_speed_r(PID_wheel_speed) {}
 
     ~WheelLeg() = default;
 
-    bool enabled;
-    float speed;                   // 底盘速度,单位m/s
-    float theta;                   // 与垂直方向的夹角,前倾为正,单位rad
-    float alpha;                   // 角加速度,单位rad/s^2
-    const uint16_t ctrl_frequency; // 控制频率,单位Hz
-    float weight{7.0f};            // 整车质量,单位kg
+    enum Status:uint8_t {
+        DISABLE,  // 所有电机发送0力矩
+        SHUTDOWN, // 关节电机0力矩，轮毂电机刹车
+        NORMAL,   // 正常模式
+        FLOATING, // 离地
+    };
 
     void enable();
     void disable();
-    void ctrl_isr(float yaw, float roll, float pitch,
-                  float target_speed, float target_yaw_speed, float target_leg_length);
+
+    // 状态
+    bool enabled{false};          // 类使能
+    Status status{DISABLE};       // 机器人状态
+    float yaw{}, roll{}, pitch{}; // IMU姿态,单位rad
+    // LQR状态
+    float displacement{}; // 底盘位移,单位m,前方为正
+    float speed{};        // 底盘速度,单位m/s
+    float theta{};        // 与垂直方向的夹角,前倾为正,单位rad
+    float alpha{};        // 角加速度,单位rad/s^2
+    // 配置参数
+    const uint16_t ctrl_frequency; // 控制频率,单位Hz
+    float weight{7.0f};            // 整车质量,单位kg
+
+    void ctrl(float target_speed, float target_yaw_speed, float target_leg_length);
+    void ctrl_isr(float yaw, float roll, float pitch);
 
     static float wrap(float value, float min, float max);
 
-    // private:
+private:
+    float target_speed{};      // 目标速度,单位m/s
+    float target_yaw_speed{};  // 目标yaw速度,单位rad/s
+    float target_leg_length{}; // 目标腿长,范围0~1
+
     Leg left_leg, right_leg;
     GM3508 &left_wheel, &right_wheel;
+
+    PID PID_wheel_speed_l; // 左轮速度PID
+    PID PID_wheel_speed_r; // 右轮速度PID
+
+    void ctrl_isr_disable() const;
+    void ctrl_isr_shutdown();
+    void ctrl_isr_nomal();
+    void ctrl_isr_floating();
 };
 
 #endif //WHEELLEG_WHEELLEG_H

@@ -32,21 +32,23 @@ public:
 
     void enable();
     void disable();
+
     /**
      * @brief GM3508电机转矩控制函数
-     * @param tor 转矩给定值,单位:N·m
+     * @param torque 转矩给定值,单位:N·m
      */
-    void ctrl(const float tor) {
-        if (enabled) {
-            constexpr float k = 0.0202; // 转矩常数,单位:N·m/A,根据电机规格书填写
-            // 转换为控制值,最大电流为20A,对应16384的控制值
-            current_to_ctrl = std::ranges::clamp(tor / k / 20 * 16384, -16384.0f, 16384.0f);
-        } else {
-            current_to_ctrl = 0;
-        }
-    };
+    void setTorque(float torque);
 
+    /**
+     * @brief GM3508电机状态更新函数,在CAN接收中断中调用
+     * @param rx_data 接收的原始数据
+     */
     void update(const uint8_t *rx_data);
+
+    /**
+     * @brief 发送控制指令到GM3508
+     */
+    static void send_message();
 
 private:
     FDCAN_HandleTypeDef *hcan{};

@@ -54,10 +54,17 @@ const osThreadAttr_t DebugTask_attributes = {
   .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
-/* Definitions for Ins */
-osThreadId_t InsHandle;
-const osThreadAttr_t Ins_attributes = {
-  .name = "Ins",
+/* Definitions for InsTask */
+osThreadId_t InsTaskHandle;
+const osThreadAttr_t InsTask_attributes = {
+  .name = "InsTask",
+  .stack_size = 256 * 4,
+  .priority = (osPriority_t) osPriorityRealtime,
+};
+/* Definitions for MoveCtrlTask */
+osThreadId_t MoveCtrlTaskHandle;
+const osThreadAttr_t MoveCtrlTask_attributes = {
+  .name = "MoveCtrlTask",
   .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityHigh,
 };
@@ -68,7 +75,8 @@ const osThreadAttr_t Ins_attributes = {
 /* USER CODE END FunctionPrototypes */
 
 void StartDebugTask(void *argument);
-void InsTask(void *argument);
+void StartInsTask(void *argument);
+extern void StartMoveCtrlTask(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -102,8 +110,11 @@ void MX_FREERTOS_Init(void) {
   /* creation of DebugTask */
   DebugTaskHandle = osThreadNew(StartDebugTask, NULL, &DebugTask_attributes);
 
-  /* creation of Ins */
-  InsHandle = osThreadNew(InsTask, NULL, &Ins_attributes);
+  /* creation of InsTask */
+  InsTaskHandle = osThreadNew(StartInsTask, NULL, &InsTask_attributes);
+
+  /* creation of MoveCtrlTask */
+  MoveCtrlTaskHandle = osThreadNew(StartMoveCtrlTask, NULL, &MoveCtrlTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -133,22 +144,22 @@ __weak void StartDebugTask(void *argument)
   /* USER CODE END StartDebugTask */
 }
 
-/* USER CODE BEGIN Header_InsTask */
+/* USER CODE BEGIN Header_StartInsTask */
 /**
-* @brief Function implementing the Ins thread.
+* @brief Function implementing the InsTask thread.
 * @param argument: Not used
 * @retval None
 */
-/* USER CODE END Header_InsTask */
-__weak void InsTask(void *argument)
+/* USER CODE END Header_StartInsTask */
+__weak void StartInsTask(void *argument)
 {
-  /* USER CODE BEGIN InsTask */
+  /* USER CODE BEGIN StartInsTask */
   /* Infinite loop */
   for(;;)
   {
     osDelay(1);
   }
-  /* USER CODE END InsTask */
+  /* USER CODE END StartInsTask */
 }
 
 /* Private application code --------------------------------------------------*/
