@@ -60,8 +60,10 @@ private:
 
 class WheelLeg {
 public:
+    friend void StartDebugTask(void *argument);
+
     /**
-     *
+     * @brief 构造函数
      * @param ctrl_frequency 控制频率
      * @param left_wheel 左轮电机
      * @param right_wheel 右轮电机

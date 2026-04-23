@@ -1,53 +1,35 @@
-#include <algorithm>
+#include <iterator>
+
 #include "task_public.h"
-#include "main.h"
 #include "cmsis_os.h"
-#include "GM3508.h"
 #include "ET08A.h"
 #include "usart.h"
-#include "BMI088.h"
 #include "WheelLeg.h"
 
-extern BMI088 bmi088;
-
-__attribute__((section(".bss_D1"))) uint8_t UART5_RxBuffer[50];
-
-ET08A et08a{};
+extern ET08A et08a;
 extern WheelLeg wheel_leg;
 
+__attribute__((section(".bss_D1")))
+struct DebugData {
+    float status;
+    float speed;
+    float theta;
+    float displacement;
+    uint8_t eof[4]{0x00, 0x00, 0x80, 0x7f};
+} debug_data;
+
 void StartDebugTask(void *argument) {
-    HAL_UARTEx_ReceiveToIdle_DMA(&huart5, UART5_RxBuffer, sizeof(UART5_RxBuffer)); // 开启DBUS接收
-    __HAL_DMA_DISABLE_IT(huart5.hdmarx, DMA_IT_HT);                                // 关闭DMA半传输中断
-
-    wheel_leg.status = WheelLeg::DISABLE;
-    wheel_leg.enable();
-    osDelay(3000);
-
+    HAL_GPIO_WritePin(Power_5V_EN_GPIO_Port, Power_5V_EN_Pin, GPIO_PIN_SET); // 开启5V，给无线串口供电
     while (true) {
-        while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {} // 等待接收遥控器数据
-        if (et08a.sa != 2 || et08a.sd != 2) {
-            wheel_leg.status = WheelLeg::SHUTDOWN;
-        } else {
-            wheel_leg.status = WheelLeg::NORMAL;
+        TickType_t xLastWakeTime = xTaskGetTickCount();
+
+        debug_data.status = wheel_leg.status;
+        debug_data.speed = wheel_leg.speed;
+        debug_data.theta = wheel_leg.theta;
+        debug_data.displacement = wheel_leg.displacement;
+        if (HAL_UART_GetState(&huart10) == HAL_UART_STATE_READY) {
+            HAL_UART_Transmit_DMA(&huart10, reinterpret_cast<const uint8_t *>(&debug_data), sizeof(debug_data));
         }
-        wheel_leg.ctrl(et08a.ly / 400.0f, et08a.rx / 200'000.0, et08a.ld / 400.0f + 0.5f);
-    }
-}
-
-void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
-    if (huart->Instance == huart5.Instance) {
-        if (Size == 25) et08a.decode(UART5_RxBuffer);
-        static BaseType_t xHigherPriorityTaskWoken;
-        vTaskNotifyGiveFromISR(static_cast<TaskHandle_t>(DebugTaskHandle), &xHigherPriorityTaskWoken);
-        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
-        HAL_UARTEx_ReceiveToIdle_DMA(&huart5, UART5_RxBuffer, sizeof(UART5_RxBuffer));
-    }
-}
-
-void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart) {
-    if (huart == &huart5) {
-        __HAL_UNLOCK(huart);
-        HAL_UARTEx_ReceiveToIdle_DMA(huart, UART5_RxBuffer, sizeof(UART5_RxBuffer));
-        __HAL_DMA_DISABLE_IT(huart5.hdmarx, DMA_IT_HT); // 关闭DMA半传输中断
+        vTaskDelayUntil(&xLastWakeTime, 1);
     }
 }

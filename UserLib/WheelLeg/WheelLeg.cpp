@@ -24,8 +24,8 @@ dqDomain Leg::getPosition() const {
     theta += 0.75f; // 腿伸直后(电机0rad),两大臂夹角,单位rad
     const float sin_theta = sin(theta);
     const float cos_theta = cos(theta);
-    const float leg_length = LEG_LENGTH_1 * cos_theta + sqrt(
-                                 LEG_LENGTH_2 * LEG_LENGTH_2 - LEG_LENGTH_1 * LEG_LENGTH_1 * sin_theta * sin_theta);
+    const float leg_length = LEG_LENGTH_1 * cos_theta +
+                             sqrt(LEG_LENGTH_2 * LEG_LENGTH_2 - LEG_LENGTH_1 * LEG_LENGTH_1 * sin_theta * sin_theta);
     return {leg_length, (LegMotor1.angle + LegMotor2.angle) / 2};
 }
 
