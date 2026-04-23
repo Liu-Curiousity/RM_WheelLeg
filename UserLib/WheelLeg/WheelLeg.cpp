@@ -40,12 +40,19 @@ dqDomain Leg::getSpeed() const {
     return {leg_speed, (LegMotor1.speed + LegMotor2.speed) / 2};
 }
 
+dqDomain Leg::getTorque() const {
+    float theta = (LegMotor2.angle - LegMotor1.angle) / 2;
+    theta += 0.75f; // 腿伸直后(电机0rad),两大臂夹角,单位rad
+    const float leg_speed = (LegMotor1.torque - LegMotor2.torque) / LEG_LENGTH_1 * sin(theta);
+    return {leg_speed, LegMotor1.torque + LegMotor2.torque};
+}
+
 void Leg::setTorque(const dqDomain torque) const {
     float theta = (LegMotor1.angle - LegMotor2.angle) / 2;
     theta += 0.75f; // 腿伸直后(电机0rad),两大臂夹角,单位rad
     const float _torque = torque.d / 2 / sin(theta) * LEG_LENGTH_1;
-    LegMotor1.mit_ctrl(0, 0, 0, 0, torque.q + _torque);
-    LegMotor2.mit_ctrl(0, 0, 0, 0, torque.q - _torque);
+    LegMotor1.mit_ctrl(0, 0, 0, 0, torque.q / 2 + _torque);
+    LegMotor2.mit_ctrl(0, 0, 0, 0, torque.q / 2 - _torque);
 }
 
 void WheelLeg::enable() {
@@ -75,15 +82,15 @@ PID yaw_pid{
 
 PID leg_position_pidL{
     PID::PID_type::position_type,
-    70.0, 0.0f, 2000.0f,
+    140.0, 0.0f, 4000.0f,
     20.0f, -20.0f,
-    30.0f, -30.0f
+    60.0f, -60.0f
 };
 PID leg_position_pidR{
     PID::PID_type::position_type,
-    70.0, 0.0f, 2000.0f,
+    140.0, 0.0f, 4000.0f,
     20.0f, -20.0f,
-    30.0f, -30.0f
+    60.0f, -60.0f
 };
 
 PID pitch_pid{
@@ -203,19 +210,17 @@ void WheelLeg::ctrl_isr_nomal() {
     GM3508::send_message();
 
     /** 2.腿部控制 **/
-    constexpr float max_leg_length = 0.345f;
-    constexpr float min_leg_length = 0.225f;
     static bool flag = true;
     // 分成500Hz错峰控制
     if (flag) {
         // roll轴平衡
         const auto leg_angle_diff = roll_pid.calc(roll);
         height_pidL.SetTarget(std::clamp(
-            min_leg_length + (max_leg_length - min_leg_length) * target_leg_length - leg_angle_diff, min_leg_length,
-            max_leg_length));
+            min_leg_length + (max_leg_length - min_leg_length) * target_leg_length - leg_angle_diff,
+            min_leg_length, max_leg_length));
         height_pidR.SetTarget(std::clamp(
-            min_leg_length + (max_leg_length - min_leg_length) * target_leg_length + leg_angle_diff, min_leg_length,
-            max_leg_length));
+            min_leg_length + (max_leg_length - min_leg_length) * target_leg_length + leg_angle_diff,
+            min_leg_length, max_leg_length));
         // pitch轴平衡
         auto leg_angle = pitch_pid.calc(pitch);
         leg_position_pidL.SetTarget(-leg_angle);

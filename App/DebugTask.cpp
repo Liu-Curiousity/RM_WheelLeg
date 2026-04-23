@@ -15,6 +15,8 @@ struct DebugData {
     float speed;
     float theta;
     float displacement;
+    float F_l;
+    float F_r;
     uint8_t eof[4]{0x00, 0x00, 0x80, 0x7f};
 } debug_data;
 
@@ -27,6 +29,12 @@ void StartDebugTask(void *argument) {
         debug_data.speed = wheel_leg.speed;
         debug_data.theta = wheel_leg.theta;
         debug_data.displacement = wheel_leg.displacement;
+
+        auto [force_l,torque_l] = wheel_leg.left_leg.getTorque();
+        auto [force_r,torque_r] = wheel_leg.right_leg.getTorque();
+
+        debug_data.F_l = force_l * cos(wheel_leg.theta) + torque_l * sin(wheel_leg.theta);
+        debug_data.F_r = force_r * cos(wheel_leg.theta) + torque_r * sin(wheel_leg.theta);
         if (HAL_UART_GetState(&huart10) == HAL_UART_STATE_READY) {
             HAL_UART_Transmit_DMA(&huart10, reinterpret_cast<const uint8_t *>(&debug_data), sizeof(debug_data));
         }

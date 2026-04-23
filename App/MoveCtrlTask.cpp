@@ -23,7 +23,7 @@ WheelLeg wheel_leg(1000,
                    Leg(LegMotors[1], LegMotors[2]),
                    PID{
                        PID::PID_type::position_type,
-                       0.005f, 0.0f, 0.0f
+                       0.003f, 0.0f, 0.0f
                    });
 
 void FDCAN_Init();

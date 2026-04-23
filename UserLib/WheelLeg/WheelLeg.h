@@ -43,9 +43,15 @@ public:
 
     /**
      * @brief 获取腿部的速度
-     * @return dqDomain d轴为腿部伸缩速度, q轴为腿部旋转速度,单位分别为 m/s和 rad/s
+     * @return dqDomain d轴为腿部伸缩速度, q轴为腿部旋转速度,单位分别为 m/s 和 rad/s
      */
     [[nodiscard]] dqDomain getSpeed() const;
+
+    /**
+     * @brief 获取腿部的力矩
+     * @return dqDomain d轴为腿部伸缩力, q轴为腿部旋转力矩,单位分别为 N 和 N·m
+     */
+    [[nodiscard]] dqDomain getTorque() const;
 
     /**
      * @brief 设置腿部的力
@@ -102,8 +108,10 @@ public:
     float theta{};        // 与垂直方向的夹角,前倾为正,单位rad
     float alpha{};        // 角加速度,单位rad/s^2
     // 配置参数
-    const uint16_t ctrl_frequency; // 控制频率,单位Hz
-    float weight{7.0f};            // 整车质量,单位kg
+    const uint16_t ctrl_frequency;                  // 控制频率,单位Hz
+    constexpr static float weight = 13.0f;          // 整车质量,单位kg
+    constexpr static float min_leg_length = 0.225f; // 最短腿长, 关节到轮毂中心
+    constexpr static float max_leg_length = 0.345f; // 最长腿长, 关节到轮毂中心
 
     void ctrl(float target_speed, float target_yaw_speed, float target_leg_length);
     void ctrl_isr(float yaw, float roll, float pitch);
