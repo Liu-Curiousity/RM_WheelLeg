@@ -23,9 +23,10 @@ void StartTransmitTask(void *argument) {
         if (et08a.sa != 2 || et08a.sd != 2) {
             wheel_leg.status = WheelLeg::SHUTDOWN;
         } else if (wheel_leg.status == WheelLeg::SHUTDOWN) {
+            // wheel_leg.status = WheelLeg::STAND_UP;
             wheel_leg.status = WheelLeg::FLOATING;
         }
-        wheel_leg.ctrl(et08a.ly / 400.0f, et08a.rx / 200'000.0, et08a.ld / 400.0f + 0.5f);
+        wheel_leg.ctrl(et08a.ly / 400.0f, et08a.rx / 200'000.0f, et08a.ld / 400.0f + 0.5f);
     }
 }
 

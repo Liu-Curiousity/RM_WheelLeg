@@ -27,7 +27,8 @@ struct dqDomain {
 
 class Leg {
 public:
-    Leg(DM_Motor& motor1, DM_Motor& motor2) : LegMotor1(motor1), LegMotor2(motor2) {};
+    Leg(DM_Motor& motor1, DM_Motor& motor2, const PID& PID_length, const PID& PID_angle) :
+        LegMotor1(motor1), LegMotor2(motor2), PID_length(PID_length), PID_angle(PID_angle) {}
 
     static constexpr float LEG_LENGTH_1 = 0.195f; // 上腿长度(m)
     static constexpr float LEG_LENGTH_2 = 0.225f; // 下腿长度(m)
@@ -37,7 +38,7 @@ public:
 
     /**
      * @brief 获取腿部的位置
-     * @return dqDomain d轴为腿长, q轴为大臂夹角,单位分别为 m 和 rad
+     * @return dqDomain d轴为腿部长度, q轴为腿部摆角,单位分别为 m 和 rad
      */
     [[nodiscard]] dqDomain getPosition() const;
 
@@ -59,9 +60,19 @@ public:
      */
     void setTorque(dqDomain torque) const;
 
+    /**
+     * @brief 设置腿部位置
+     * @param position d轴为腿部长度, q轴为腿部摆角,单位分别为 m 和 rad
+     * @param torque d轴为法向力前馈, q轴为转矩,单位分别为 N和 N·m
+     */
+    void setPosition(dqDomain position, dqDomain torque = {0, 0});
+
 private:
     DM_Motor& LegMotor1;
     DM_Motor& LegMotor2;
+
+    PID PID_length; // 腿部长度PID
+    PID PID_angle;  // 腿部摆角PID
 };
 
 class WheelLeg {
@@ -79,7 +90,7 @@ public:
      */
     WheelLeg(const uint16_t ctrl_frequency,
              GM3508& left_wheel, GM3508& right_wheel,
-             const Leg left_leg, const Leg right_leg,
+             const Leg& left_leg, const Leg& right_leg,
              const PID& PID_wheel_speed) :
         ctrl_frequency(ctrl_frequency),
         left_leg(left_leg), right_leg(right_leg),
@@ -90,7 +101,7 @@ public:
 
     enum Status:uint8_t {
         DISABLE,  // 所有电机发送0力矩
-        SHUTDOWN, // 关节电机0力矩，轮毂电机刹车
+        SHUTDOWN, // 关节电机0力矩, 轮毂电机刹车
         STAND_UP, // 起立
         STANDING, // 站立
         FLOATING, // 离地
@@ -102,15 +113,15 @@ public:
     // 状态
     bool enabled{false};          // 类使能
     Status status{DISABLE};       // 机器人状态
-    float yaw{}, roll{}, pitch{}; // IMU姿态,单位rad
+    float yaw{}, roll{}, pitch{}; // IMU姿态, 单位rad
     // LQR状态
-    float displacement{}; // 底盘位移,单位m,前方为正
-    float speed{};        // 底盘速度,单位m/s
-    float theta{};        // 与垂直方向的夹角,前倾为正,单位rad
-    float alpha{};        // 角加速度,单位rad/s^2
+    float displacement{}; // 底盘位移, 单位m,前方为正
+    float speed{};        // 底盘速度, 单位m/s
+    float theta{};        // 与垂直方向的夹角, 前倾为正, 单位rad
+    float omega{};        // 角速度, 单位rad/s
     // 配置参数
-    const uint16_t ctrl_frequency;                  // 控制频率,单位Hz
-    constexpr static float weight = 13.0f;          // 整车质量,单位kg
+    const uint16_t ctrl_frequency;                  // 控制频率, 单位Hz
+    constexpr static float weight = 13.0f;          // 整车质量, 单位kg
     constexpr static float min_leg_length = 0.225f; // 最短腿长, 关节到轮毂中心
     constexpr static float max_leg_length = 0.345f; // 最长腿长, 关节到轮毂中心
 
@@ -120,9 +131,9 @@ public:
     static float wrap(float value, float min, float max);
 
 private:
-    float target_speed{};      // 目标速度,单位m/s
-    float target_yaw_speed{};  // 目标yaw速度,单位rad/s
-    float target_leg_length{}; // 目标腿长,范围0~1
+    float target_speed{};      // 目标速度, 单位m/s
+    float target_yaw_speed{};  // 目标yaw速度, 单位rad/s
+    float target_leg_length{}; // 目标腿长,单位m, 关节到轮毂中心
 
     Leg left_leg, right_leg;
     GM3508 &left_wheel, &right_wheel;
@@ -132,7 +143,8 @@ private:
 
     void ctrl_isr_disable() const;
     void ctrl_isr_shutdown();
-    void ctrl_isr_nomal();
+    void ctrl_isr_stand_up();
+    void ctrl_isr_standing();
     void ctrl_isr_floating();
 };
 

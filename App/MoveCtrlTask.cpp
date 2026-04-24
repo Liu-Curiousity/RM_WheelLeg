@@ -19,8 +19,32 @@ GM3508 WheelMotors[2]{
 
 WheelLeg wheel_leg(1000,
                    WheelMotors[0], WheelMotors[1],
-                   Leg(LegMotors[3], LegMotors[0]),
-                   Leg(LegMotors[1], LegMotors[2]),
+                   Leg(LegMotors[3], LegMotors[0],
+                       PID{
+                           PID::PID_type::position_type,
+                           1300.0f, 0.0f, 38000.0f,
+                           0.05f, -0.05f,
+                           130.0f, -130.0f
+                       },
+                       PID{
+                           PID::PID_type::position_type,
+                           140.0, 0.0f, 4000.0f,
+                           20.0f, -20.0f,
+                           60.0f, -60.0f
+                       }),
+                   Leg(LegMotors[1], LegMotors[2],
+                       PID{
+                           PID::PID_type::position_type,
+                           1300.0f, 0.0f, 38000.0f,
+                           0.05f, -0.05f,
+                           130.0f, -130.0f
+                       },
+                       PID{
+                           PID::PID_type::position_type,
+                           140.0, 0.0f, 4000.0f,
+                           20.0f, -20.0f,
+                           60.0f, -60.0f
+                       }),
                    PID{
                        PID::PID_type::position_type,
                        0.003f, 0.0f, 0.0f
