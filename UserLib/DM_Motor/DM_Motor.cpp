@@ -3,6 +3,7 @@
 //
 
 #include "DM_Motor.h"
+#include <algorithm>
 
 /**
  ************************************************************************
@@ -91,11 +92,11 @@ void DM_Motor::set_pos_zero() const {
 }
 
 void DM_Motor::mit_ctrl(const float pos, const float vel, const float kp, const float kd, const float tor) const {
-    const uint16_t pos_tmp = float_to_uint(pos, -PMAX, PMAX, 16);
-    const uint16_t vel_tmp = float_to_uint(vel, -VMAX, VMAX, 12);
-    const uint16_t tor_tmp = float_to_uint(tor, -TMAX, TMAX, 12);
-    const uint16_t kp_tmp = float_to_uint(kp, KP_MIN, KP_MAX, 12);
-    const uint16_t kd_tmp = float_to_uint(kd, KD_MIN, KD_MAX, 12);
+    const uint16_t pos_tmp = float_to_uint(std::clamp(pos, -PMAX, PMAX), -PMAX, PMAX, 16);
+    const uint16_t vel_tmp = float_to_uint(std::clamp(vel, -VMAX, VMAX), -VMAX, VMAX, 12);
+    const uint16_t tor_tmp = float_to_uint(std::clamp(tor, -TMAX, TMAX), -TMAX, TMAX, 12);
+    const uint16_t kp_tmp = float_to_uint(std::clamp(kp, KP_MIN, KP_MAX), KP_MIN, KP_MAX, 12);
+    const uint16_t kd_tmp = float_to_uint(std::clamp(kd, KD_MIN, KD_MAX), KD_MIN, KD_MAX, 12);
 
     TxBuffer[0] = (pos_tmp >> 8);
     TxBuffer[1] = pos_tmp;

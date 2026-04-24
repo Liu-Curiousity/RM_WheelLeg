@@ -91,7 +91,8 @@ public:
     enum Status:uint8_t {
         DISABLE,  // 所有电机发送0力矩
         SHUTDOWN, // 关节电机0力矩，轮毂电机刹车
-        NORMAL,   // 正常模式
+        STAND_UP, // 起立
+        STANDING, // 站立
         FLOATING, // 离地
     };
 

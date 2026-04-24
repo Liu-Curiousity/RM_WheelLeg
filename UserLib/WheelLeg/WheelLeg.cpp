@@ -95,7 +95,7 @@ PID leg_position_pidR{
 
 PID pitch_pid{
     PID::PID_type::position_type,
-    1.0f, 0.1f, 0.0f,
+    1.0f, 0.1f, 4.0f,
     10, -10,
     std::numbers::pi_v<float> / 4, -std::numbers::pi_v<float> / 4
 };
@@ -155,7 +155,7 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
     static uint8_t count = 0;
     auto [force_l,torque_l] = left_leg.getTorque();
     auto [force_r,torque_r] = right_leg.getTorque();
-    if (status == NORMAL &&
+    if (status == STANDING &&
         force_l * cos(theta) + torque_l * sin(theta) < 0.2f * weight * 10 / 2 &&
         force_r * cos(theta) + torque_r * sin(theta) < 0.2f * weight * 10 / 2
     ) {
@@ -170,7 +170,7 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
     ) {
         count++;
         if (count > 10) {
-            status = NORMAL;
+            status = STANDING;
             count = 0;
         }
     }
@@ -182,7 +182,7 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
         case SHUTDOWN:
             ctrl_isr_shutdown();
             break;
-        case NORMAL:
+        case STANDING:
             ctrl_isr_nomal();
             break;
         case FLOATING:
@@ -291,6 +291,7 @@ void WheelLeg::ctrl_isr_floating() {
         height_pidR.SetTarget(std::clamp(
             min_leg_length + (max_leg_length - min_leg_length) * target_leg_length + leg_angle_diff,
             min_leg_length, max_leg_length));
+        pitch_pid.set_sum_error(0); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
     }
     if (flag) {
         auto [length,angle] = left_leg.getPosition();
