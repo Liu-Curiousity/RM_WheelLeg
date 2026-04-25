@@ -65,7 +65,7 @@ const osThreadAttr_t InsTask_attributes = {
 osThreadId_t MoveCtrlTaskHandle;
 const osThreadAttr_t MoveCtrlTask_attributes = {
   .name = "MoveCtrlTask",
-  .stack_size = 256 * 4,
+  .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityHigh,
 };
 /* Definitions for TransmitTask */

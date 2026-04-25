@@ -143,7 +143,6 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
     auto [force_l,torque_l] = left_leg.getTorque();
     auto [force_r,torque_r] = right_leg.getTorque();
     // TODO: 左右腿解算支持力用的角度应该分别计算
-    // TODO: 目前左右腿q轴角度相反的情况下, 此处的sin应该也要取反, 车况不好, 先不改
     if (status == STANDING &&
         force_l * cos(theta) - torque_l * sin(theta) / left_leg.getPosition().d < 0.2f * weight * 10 / 2 &&
         force_r * cos(theta) - torque_r * sin(theta) / right_leg.getPosition().d < 0.2f * weight * 10 / 2
@@ -245,29 +244,28 @@ void WheelLeg::ctrl_isr_standing() {
     GM3508::send_message();
 
     /** 2.腿部控制 **/
+    // 带重力补偿前馈的腿部位置控制
+    auto leg_control = [*this](Leg& leg, const float target_length, const float target_angle) {
+        constexpr float g = 9.8f;                   // 重力加速度, 单位m/s^2
+        constexpr float K_g = 0.8f;                 // 重力补偿系数, 0.8f是经验值, 可以根据实际情况调整
+        constexpr float F_g = K_g * weight * g / 2; // 每条腿分担的重力, 单位N
+        auto [length,angle] = leg.getPosition();
+        leg.setPosition(
+            {std::clamp(target_length, min_leg_length, max_leg_length), target_angle},
+            {F_g * cos(pitch + angle), -F_g * sin(pitch + angle) * length}
+        );
+    };
+
     static bool flag = true;
     static float leg_angle_diff = 0;
     static float leg_angle = 0;
     // 分成500Hz错峰控制
     if (flag) {
-        // roll轴平衡
-        leg_angle_diff = roll_pid.calc(roll);
-        // pitch轴平衡
-        leg_angle = pitch_pid.calc(pitch);
+        leg_angle_diff = roll_pid.calc(roll); // roll轴平衡
+        leg_angle = pitch_pid.calc(pitch);    // pitch轴平衡
     }
-    if (flag) {
-        auto [length,angle] = left_leg.getPosition();
-        left_leg.setPosition(
-            {std::clamp(target_leg_length - leg_angle_diff, min_leg_length, max_leg_length), -leg_angle},
-            {0.8f * weight * 10 / 2 * cos(pitch + angle), -0.8f * weight * 10 / 2 * sin(pitch + angle) * length}
-        );
-    } else {
-        auto [length,angle] = right_leg.getPosition();
-        right_leg.setPosition(
-            {std::clamp(target_leg_length + leg_angle_diff, min_leg_length, max_leg_length), -leg_angle},
-            {0.8f * weight * 10 / 2 * cos(pitch + angle), -0.8f * weight * 10 / 2 * sin(pitch + angle) * length}
-        );
-    }
+    if (flag) leg_control(left_leg, target_leg_length - leg_angle_diff, -leg_angle);
+    else leg_control(right_leg, target_leg_length + leg_angle_diff, -leg_angle);
     flag = !flag;
 }
 
@@ -279,34 +277,30 @@ void WheelLeg::ctrl_isr_floating() {
     GM3508::send_message();
 
     /** 2.腿部控制 **/
+    // 带重力补偿前馈的腿部位置控制
+    auto leg_control = [*this](Leg& leg, const float target_length) {
+        constexpr float g = 9.8f;                   // 重力加速度, 单位m/s^2
+        constexpr float K_g = 0.8f;                 // 重力补偿系数, 0.8f是经验值, 可以根据实际情况调整
+        constexpr float F_g = K_g * weight * g / 2; // 每条腿分担的重力, 单位N
+        auto [length,angle] = leg.getPosition();
+        auto [speed,omega] = leg.getSpeed();
+        leg.setPosition(
+            {std::clamp(target_length, min_leg_length, max_leg_length), angle},
+            {
+                F_g * cos(std::clamp(pitch, -0.6f, 0.6f) + angle),
+                -F_g * sin(std::clamp(pitch, -0.6f, 0.6f) + angle) * length - 0.75f * omega
+            }
+        );
+    };
+
     static bool flag = true;
     static float leg_angle_diff = 0;
     // 分成500Hz错峰控制
     if (flag) {
-        // roll轴平衡
-        leg_angle_diff = roll_pid.calc(roll);
-        pitch_pid.set_sum_error(0); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
+        leg_angle_diff = roll_pid.calc(roll); // roll轴平衡
+        pitch_pid.set_sum_error(0);           // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
     }
-    if (flag) {
-        auto [length,angle] = left_leg.getPosition();
-        auto [speed,omega] = left_leg.getSpeed();
-        left_leg.setPosition(
-            {std::clamp(target_leg_length - leg_angle_diff, min_leg_length, max_leg_length), angle},
-            {
-                0.8f * weight * 10 / 2 * cos(std::clamp(pitch, -0.6f, 0.6f) + angle),
-                -0.8f * weight * 10 / 2 * sin(std::clamp(pitch, -0.6f, 0.6f) + angle) * length - 0.75f * omega
-            }
-        );
-    } else {
-        auto [length,angle] = right_leg.getPosition();
-        auto [speed,omega] = right_leg.getSpeed();
-        right_leg.setPosition(
-            {std::clamp(target_leg_length + leg_angle_diff, min_leg_length, max_leg_length), angle},
-            {
-                0.8f * weight * 10 / 2 * cos(std::clamp(pitch, -0.6f, 0.6f) + angle),
-                -0.8f * weight * 10 / 2 * sin(std::clamp(pitch, -0.6f, 0.6f) + angle) * length - 0.75f * omega
-            }
-        );
-    }
+    if (flag) leg_control(left_leg, target_leg_length - leg_angle_diff);
+    else leg_control(right_leg, target_leg_length + leg_angle_diff);
     flag = !flag;
 }
