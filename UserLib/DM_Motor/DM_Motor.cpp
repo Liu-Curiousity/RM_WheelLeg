@@ -92,9 +92,9 @@ void DM_Motor::set_pos_zero() const {
 }
 
 void DM_Motor::mit_ctrl(const float pos, const float vel, const float kp, const float kd, const float tor) const {
-    const uint16_t pos_tmp = float_to_uint(std::clamp(pos, -PMAX, PMAX), -PMAX, PMAX, 16);
-    const uint16_t vel_tmp = float_to_uint(std::clamp(vel, -VMAX, VMAX), -VMAX, VMAX, 12);
-    const uint16_t tor_tmp = float_to_uint(std::clamp(tor, -TMAX, TMAX), -TMAX, TMAX, 12);
+    const uint16_t pos_tmp = float_to_uint(std::clamp(mirror * pos, -PMAX, PMAX), -PMAX, PMAX, 16);
+    const uint16_t vel_tmp = float_to_uint(std::clamp(mirror * vel, -VMAX, VMAX), -VMAX, VMAX, 12);
+    const uint16_t tor_tmp = float_to_uint(std::clamp(mirror * tor, -TMAX, TMAX), -TMAX, TMAX, 12);
     const uint16_t kp_tmp = float_to_uint(std::clamp(kp, KP_MIN, KP_MAX), KP_MIN, KP_MAX, 12);
     const uint16_t kd_tmp = float_to_uint(std::clamp(kd, KD_MIN, KD_MAX), KD_MIN, KD_MAX, 12);
 
@@ -117,9 +117,9 @@ void DM_Motor::update(const uint8_t *rx_data) {
     const int p_int = (rx_data[1] << 8) | rx_data[2];
     const int v_int = (rx_data[3] << 4) | (rx_data[4] >> 4);
     const int t_int = ((rx_data[4] & 0xF) << 8) | rx_data[5];
-    angle = uint_to_float(p_int, -PMAX, PMAX, 16);               // (-12.5,12.5)
-    speed = uint_to_float(v_int, -VMAX, VMAX, 12) + VMAX / 4096; // (-45.0,45.0), VMAX / 4096为实测补偿值
-    torque = uint_to_float(t_int, -TMAX, TMAX, 12);              // (-54.0,54.0)
+    angle = mirror * uint_to_float(p_int, -PMAX, PMAX, 16);               // (-12.5,12.5)
+    speed = mirror * uint_to_float(v_int, -VMAX, VMAX, 12) + VMAX / 4096; // (-45.0,45.0), VMAX / 4096为实测补偿值
+    torque = mirror * uint_to_float(t_int, -TMAX, TMAX, 12);              // (-54.0,54.0)
     // Tmos = (float)(rx_data[6]);  // MOS温度
     // Tcoil = (float)(rx_data[7]); // 电机线圈温度
 }

@@ -31,10 +31,11 @@ public:
     constexpr static float KD_MIN = 0.0f;   // 力矩最大
     constexpr static float KD_MAX = 5.0f;   // 力矩最大
 
-    DM_Motor(FDCAN_HandleTypeDef *hcan, const uint8_t id, const ctrl_mode mode) :
-        id(id), mode(mode), hcan(hcan) {}
+    DM_Motor(FDCAN_HandleTypeDef *hcan, const uint8_t id, const ctrl_mode mode, const bool mirror = false) :
+        id(id), mirror(mirror ? -1 : 1), mode(mode), hcan(hcan) {}
 
     const uint8_t id;
+    const float mirror; // 1为正常,-1为镜像
     const ctrl_mode mode;
     uint8_t state{0};
     float angle{0.0f};  // 位置,单位:rad

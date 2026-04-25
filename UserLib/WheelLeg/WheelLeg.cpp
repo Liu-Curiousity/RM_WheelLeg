@@ -34,10 +34,10 @@ dqDomain Leg::getSpeed() const {
     theta += 0.75f; // 腿伸直后(电机0rad),两大臂夹角,单位rad
     const float sin_theta = sin(theta);
     const float cos_theta = cos(theta);
-    const float leg_speed = (LegMotor1.speed - LegMotor2.speed) / 2 * -sin_theta *
+    const float leg_speed = (LegMotor2.speed - LegMotor1.speed) / 2 * -sin_theta *
                             (LEG_LENGTH_1 + LEG_LENGTH_1 * LEG_LENGTH_1 * cos_theta /
                              sqrt(LEG_LENGTH_2 * LEG_LENGTH_2 - LEG_LENGTH_1 * LEG_LENGTH_1 * sin_theta * sin_theta));
-    return {leg_speed, (LegMotor1.speed + LegMotor2.speed) / 2};
+    return {leg_speed, LegMotor1.speed + LegMotor2.speed};
 }
 
 dqDomain Leg::getTorque() const {
@@ -132,7 +132,7 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
 
     // 更新状态
     static float previous_theta = 0.0f;
-    theta = pitch + (left_leg.getPosition().q - right_leg.getPosition().q) / 2;    // unit: rad, 与垂直方向的夹角, 前倾为正
+    theta = pitch + (left_leg.getPosition().q + right_leg.getPosition().q) / 2;    // unit: rad, 与垂直方向的夹角, 前倾为正
     speed = (right_wheel.speed - left_wheel.speed) / 2 / 15.8f * 0.0575f;          // unit: m/s, 15.8为减速比,0.0575为轮子半径
     displacement = std::clamp(displacement + speed / ctrl_frequency, -0.5f, 0.5f); // unit: m, 底盘位移, 前方为正
     omega = (theta - previous_theta) * ctrl_frequency;                             // unit: rad/s, 角速度
@@ -145,8 +145,8 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
     // TODO: 左右腿解算支持力用的角度应该分别计算
     // TODO: 目前左右腿q轴角度相反的情况下, 此处的sin应该也要取反, 车况不好, 先不改
     if (status == STANDING &&
-        force_l * cos(theta) + torque_l * sin(theta) < 0.2f * weight * 10 / 2 &&
-        force_r * cos(theta) + torque_r * sin(theta) < 0.2f * weight * 10 / 2
+        force_l * cos(theta) - torque_l * sin(theta) / left_leg.getPosition().d < 0.2f * weight * 10 / 2 &&
+        force_r * cos(theta) - torque_r * sin(theta) / right_leg.getPosition().d < 0.2f * weight * 10 / 2
     ) {
         count++;
         if (count > 10) {
@@ -154,8 +154,8 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
             count = 0;
         }
     } else if (status == FLOATING &&
-               force_l * cos(theta) + torque_l * sin(theta) > 0.7f * weight * 10 / 2 &&
-               force_r * cos(theta) + torque_r * sin(theta) > 0.7f * weight * 10 / 2
+               force_l * cos(theta) - torque_l * sin(theta) / left_leg.getPosition().d > 0.6f * weight * 10 / 2 &&
+               force_r * cos(theta) - torque_r * sin(theta) / right_leg.getPosition().d > 0.6f * weight * 10 / 2
     ) {
         count++;
         if (count > 10) {
@@ -264,8 +264,8 @@ void WheelLeg::ctrl_isr_standing() {
     } else {
         auto [length,angle] = right_leg.getPosition();
         right_leg.setPosition(
-            {std::clamp(target_leg_length + leg_angle_diff, min_leg_length, max_leg_length), leg_angle},
-            {0.8f * weight * 10 / 2 * cos(pitch - angle), 0.8f * weight * 10 / 2 * sin(pitch - angle) * length}
+            {std::clamp(target_leg_length + leg_angle_diff, min_leg_length, max_leg_length), -leg_angle},
+            {0.8f * weight * 10 / 2 * cos(pitch + angle), -0.8f * weight * 10 / 2 * sin(pitch + angle) * length}
         );
     }
     flag = !flag;
@@ -294,7 +294,7 @@ void WheelLeg::ctrl_isr_floating() {
             {std::clamp(target_leg_length - leg_angle_diff, min_leg_length, max_leg_length), angle},
             {
                 0.8f * weight * 10 / 2 * cos(std::clamp(pitch, -0.6f, 0.6f) + angle),
-                -0.8f * weight * 10 / 2 * sin(std::clamp(pitch, -0.6f, 0.6f) + angle) * length - 1.5f * omega
+                -0.8f * weight * 10 / 2 * sin(std::clamp(pitch, -0.6f, 0.6f) + angle) * length - 0.75f * omega
             }
         );
     } else {
@@ -303,8 +303,8 @@ void WheelLeg::ctrl_isr_floating() {
         right_leg.setPosition(
             {std::clamp(target_leg_length + leg_angle_diff, min_leg_length, max_leg_length), angle},
             {
-                0.8f * weight * 10 / 2 * cos(std::clamp(pitch, -0.6f, 0.6f) - angle),
-                0.8f * weight * 10 / 2 * sin(std::clamp(pitch, -0.6f, 0.6f) - angle) * length - 1.5f * omega
+                0.8f * weight * 10 / 2 * cos(std::clamp(pitch, -0.6f, 0.6f) + angle),
+                -0.8f * weight * 10 / 2 * sin(std::clamp(pitch, -0.6f, 0.6f) + angle) * length - 0.75f * omega
             }
         );
     }

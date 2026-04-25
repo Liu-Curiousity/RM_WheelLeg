@@ -6,10 +6,10 @@
 extern BMI088 bmi088;
 
 DM_Motor LegMotors[4]{
-    DM_Motor(&hfdcan1, 0x1, DM_Motor::ctrl_mode::mit_mode),
-    DM_Motor(&hfdcan1, 0x2, DM_Motor::ctrl_mode::mit_mode),
-    DM_Motor(&hfdcan1, 0x3, DM_Motor::ctrl_mode::mit_mode),
-    DM_Motor(&hfdcan1, 0x4, DM_Motor::ctrl_mode::mit_mode)
+    DM_Motor(&hfdcan1, 0x1, DM_Motor::ctrl_mode::mit_mode, false),
+    DM_Motor(&hfdcan1, 0x2, DM_Motor::ctrl_mode::mit_mode, true),
+    DM_Motor(&hfdcan1, 0x3, DM_Motor::ctrl_mode::mit_mode, true),
+    DM_Motor(&hfdcan1, 0x4, DM_Motor::ctrl_mode::mit_mode, false)
 };
 
 GM3508 WheelMotors[2]{
@@ -32,7 +32,7 @@ WheelLeg wheel_leg(1000,
                            20.0f, -20.0f,
                            60.0f, -60.0f
                        }),
-                   Leg(LegMotors[1], LegMotors[2],
+                   Leg(LegMotors[2], LegMotors[1],
                        PID{
                            PID::PID_type::position_type,
                            1300.0f, 0.0f, 38000.0f,
