@@ -114,6 +114,15 @@ PID roll_pid{
     0.1f, -0.1f
 };
 
+static enum StandUpPhase {
+    INIT,         // 初始化
+    EXTEND_LEG,   // 伸腿
+    ADJUST_ANGLE, // 调整角度
+    RETRACT_LEG,  // 收腿
+    MAINTAIN,     // 维持
+    EXIT          // 退出
+} stand_up_phase{INIT};
+
 void WheelLeg::set_status(const Status status) {
     this->status = status;
     switch (status) {
@@ -122,6 +131,7 @@ void WheelLeg::set_status(const Status status) {
         case SHUTDOWN:
             break;
         case STAND_UP:
+            stand_up_phase = INIT;
             break;
         case STANDING:
             displacement = 0;
@@ -134,7 +144,6 @@ void WheelLeg::set_status(const Status status) {
             break;
     }
 }
-
 
 void WheelLeg::ctrl(float target_speed, float target_yaw_speed, float target_leg_length) {
     this->target_speed = target_speed;
@@ -229,47 +238,54 @@ void WheelLeg::ctrl_isr_stand_up() {
     GM3508::send_message();
 
     // 500Hz频率控制
-    auto [length_l,angle_l] = left_leg.getPosition();
-    auto [length_r,angle_r] = right_leg.getPosition();
-    while (length_l < Leg::max_leg_length || length_r < Leg::max_leg_length) {
-        if (length_l < Leg::max_leg_length) length_l += 0.0005f;
-        if (length_r < Leg::max_leg_length) length_r += 0.0005f;
-        left_leg.setPosition({length_l, angle_l});
-        delay_ms(1);
-        right_leg.setPosition({length_r, angle_r});
-        delay_ms(1);
-    }
-    if (angle_l < 0) angle_l += 2 * std::numbers::pi_v<float>;
-    if (angle_r < 0) angle_r += 2 * std::numbers::pi_v<float>;
-    float leg_speed_l = angle_l / 2500;
-    float leg_speed_r = angle_r / 2500;
-    while (angle_r < 0 || angle_r > 0.1f || angle_r < 0 || angle_r > 0.1f) {
+    static float length_l, angle_l;
+    static float length_r, angle_r;
+    static float leg_speed_l, leg_speed_r;
+    static uint16_t count = 0;
+
+    if (stand_up_phase == INIT) {
+        length_l = left_leg.getPosition().d;
+        angle_l = left_leg.getPosition().q;
+        length_r = right_leg.getPosition().d;
+        angle_r = right_leg.getPosition().q;
+        count = 0;
+        stand_up_phase = EXTEND_LEG;
+    } else if (stand_up_phase == EXTEND_LEG) {
+        if (length_l < Leg::max_leg_length) length_l += 0.00025f;
+        if (length_r < Leg::max_leg_length) length_r += 0.00025f;
+        if (length_l >= Leg::max_leg_length && length_r >= Leg::max_leg_length) {
+            if (angle_l < 0) angle_l += 2 * std::numbers::pi_v<float>;
+            if (angle_r < 0) angle_r += 2 * std::numbers::pi_v<float>;
+            leg_speed_l = angle_l / 3000;
+            leg_speed_r = angle_r / 3000;
+            stand_up_phase = ADJUST_ANGLE;
+        }
+    } else if (stand_up_phase == ADJUST_ANGLE) {
         if (angle_l < 0 || angle_l > 0.1f)
             angle_l = wrap(angle_l - leg_speed_l, -std::numbers::pi_v<float>, std::numbers::pi_v<float>);
         if (angle_r < 0 || angle_r > 0.1f)
             angle_r = wrap(angle_r - leg_speed_r, -std::numbers::pi_v<float>, std::numbers::pi_v<float>);
-        left_leg.setPosition({length_l, angle_l});
-        delay_ms(1);
-        right_leg.setPosition({length_r, angle_r});
-        delay_ms(1);
-    }
-    while (length_l > target_leg_length || length_r > target_leg_length) {
+        if ((angle_l >= 0 && angle_l <= 0.1f) && (angle_r >= 0 && angle_r <= 0.1f)) {
+            stand_up_phase = RETRACT_LEG;
+        }
+    } else if (stand_up_phase == RETRACT_LEG) {
         if (length_l > target_leg_length) length_l -= 0.0005f;
         if (length_r > target_leg_length) length_r -= 0.0005f;
-        left_leg.setPosition({length_l, angle_l});
-        delay_ms(1);
-        right_leg.setPosition({length_r, angle_r});
-        delay_ms(1);
+        if (length_l <= target_leg_length && length_r <= target_leg_length) {
+            stand_up_phase = MAINTAIN;
+        }
+    } else if (stand_up_phase == MAINTAIN) {
+        if (count++ > 2000) stand_up_phase = EXIT; // 维持2秒后退出
+    } else if (stand_up_phase == EXIT) {
+        set_status(DISABLE);
+        // set_status(STANDING);
+        return;
     }
-    // 继续维持1000ms
-    for (auto i = 0; i < 500; i++) {
-        left_leg.setPosition({length_l, angle_l});
-        delay_ms(1);
-        right_leg.setPosition({length_r, angle_r});
-        delay_ms(1);
-    }
-    // set_status(DISABLE);
-    set_status(STANDING);
+
+    static bool flag = true;
+    if (flag) left_leg.setPosition({length_l, angle_l});
+    else right_leg.setPosition({length_r, angle_r});
+    flag = !flag;
 }
 
 // 站立模式
