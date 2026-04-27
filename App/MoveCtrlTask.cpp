@@ -59,7 +59,7 @@ void StartMoveCtrlTask(void *argument) {
     // LegMotors[1].set_pos_zero();
     // LegMotors[2].set_pos_zero();
     // LegMotors[3].set_pos_zero();
-    // while (true);
+    // while (true) osDelay(1000);
 
     while (true) {
         while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {}

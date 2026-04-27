@@ -30,15 +30,17 @@ public:
     Leg(DM_Motor& motor1, DM_Motor& motor2, const PID& PID_length, const PID& PID_angle) :
         LegMotor1(motor1), LegMotor2(motor2), PID_length(PID_length), PID_angle(PID_angle) {}
 
-    static constexpr float LEG_LENGTH_1 = 0.195f; // 上腿长度(m)
-    static constexpr float LEG_LENGTH_2 = 0.225f; // 下腿长度(m)
+    static constexpr float LEG_LENGTH_1 = 0.195f;   // 上腿长度(m)
+    static constexpr float LEG_LENGTH_2 = 0.225f;   // 下腿长度(m)
+    constexpr static float min_leg_length = 0.225f; // 最短腿长, 关节到轮毂中心
+    constexpr static float max_leg_length = 0.345f; // 最长腿长, 关节到轮毂中心
 
     void enable() const;
     void disable() const;
 
     /**
      * @brief 获取腿部的位置
-     * @return dqDomain d轴为腿部长度, q轴为腿部摆角,单位分别为 m 和 rad
+     * @return dqDomain d轴为腿部长度, q轴为腿部摆角,单位分别为 m 和 rad, 范围[-pi, pi]
      */
     [[nodiscard]] dqDomain getPosition() const;
 
@@ -56,7 +58,7 @@ public:
 
     /**
      * @brief 设置腿部的力
-     * @param torque d轴为法向力, q轴为转矩,单位分别为 N和 N·m
+     * @param torque d轴为法向力, q轴为转矩,单位分别为 N 和 N·m
      */
     void setTorque(dqDomain torque) const;
 
@@ -120,15 +122,30 @@ public:
     float theta{};        // 与垂直方向的夹角, 前倾为正, 单位rad
     float omega{};        // 角速度, 单位rad/s
     // 配置参数
-    const uint16_t ctrl_frequency;                  // 控制频率, 单位Hz
-    constexpr static float weight = 13.0f;          // 整车质量, 单位kg
-    constexpr static float min_leg_length = 0.225f; // 最短腿长, 关节到轮毂中心
-    constexpr static float max_leg_length = 0.345f; // 最长腿长, 关节到轮毂中心
+    const uint16_t ctrl_frequency;         // 控制频率, 单位Hz
+    constexpr static float weight = 13.0f; // 整车质量, 单位kg
+    float balance_angle_h = 0.19f;         // 腿最长时的平衡角, 单位rad
+    float balance_angle_l = 0.235f;        // 腿最短时的平衡角, 单位rad
+    // float K[4]{0.0911f, 0.1821f, 0.7f, 0.09f}; // LQR控制器增益, 经验值, 可以根据实际情况调整
+    float K[4]{1.0f, 0.4, 2.8f, 0.21f}; // LQR控制器增益, 经验值, 可以根据实际情况调整
 
+    void set_status(Status status);
+
+    /**
+     * @brief 控制轮腿系统
+     * @param target_speed 目标速度，单位m/s
+     * @param target_yaw_speed 目标yaw速度，单位rad/s
+     * @param target_leg_length 目标腿长，范围0~1
+     */
     void ctrl(float target_speed, float target_yaw_speed, float target_leg_length);
-    void ctrl_isr(float yaw, float roll, float pitch);
 
-    static float wrap(float value, float min, float max);
+    /**
+     * @brief 控制轮腿系统,在定时器中断中调用
+     * @param yaw yaw轴弧度，单位：rad
+     * @param roll roll轴弧度，单位：rad
+     * @param pitch pitch轴弧度，单位：rad
+     */
+    void ctrl_isr(float yaw, float roll, float pitch);
 
 private:
     float target_speed{};      // 目标速度, 单位m/s
