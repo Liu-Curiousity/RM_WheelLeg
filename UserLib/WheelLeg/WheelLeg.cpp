@@ -102,15 +102,15 @@ PID yaw_pid{
 
 PID pitch_pid{
     PID::PID_type::position_type,
-    1.0f, 0.1f, 4.0f,
-    10, -10,
+    1.0f, 0.05f, 8.0f,
+    20, -20,
     std::numbers::pi_v<float> / 4, -std::numbers::pi_v<float> / 4
 };
 
 PID roll_pid{
     PID::PID_type::position_type,
-    0.25f, 0.001f, 0.0f,
-    10, -10,
+    0.25f, 0.0005f, 0.0f,
+    20, -20,
     0.1f, -0.1f
 };
 
@@ -237,6 +237,10 @@ void WheelLeg::ctrl_isr_stand_up() {
     right_wheel.setTorque(0);
     GM3508::send_message();
 
+    constexpr float LEG_EXTEND_SPEED = 0.00025f;                                   // 伸腿速度,单位m/Hz,即1kHz下0.25m/s
+    constexpr float LEG_RETRACT_SPEED = 0.0005f;                                   // 伸腿速度,单位m/Hz,即1kHz下0.5m/s
+    constexpr float LEG_ADJUST_ANGLE_SPEED = 2 * std::numbers::pi_v<float> / 3000; // 调整角度速度,单位rad/Hz,即1kHz下20rpm
+
     // 500Hz频率控制
     static float length_l, angle_l;
     static float length_r, angle_r;
@@ -251,13 +255,14 @@ void WheelLeg::ctrl_isr_stand_up() {
         count = 0;
         stand_up_phase = EXTEND_LEG;
     } else if (stand_up_phase == EXTEND_LEG) {
-        if (length_l < Leg::max_leg_length) length_l += 0.00025f;
-        if (length_r < Leg::max_leg_length) length_r += 0.00025f;
+        if (length_l < Leg::max_leg_length) length_l += LEG_EXTEND_SPEED;
+        if (length_r < Leg::max_leg_length) length_r += LEG_EXTEND_SPEED;
         if (length_l >= Leg::max_leg_length && length_r >= Leg::max_leg_length) {
             if (angle_l < 0) angle_l += 2 * std::numbers::pi_v<float>;
             if (angle_r < 0) angle_r += 2 * std::numbers::pi_v<float>;
-            leg_speed_l = angle_l / 3000;
-            leg_speed_r = angle_r / 3000;
+            const float move_time = std::max(angle_l, angle_r) / LEG_ADJUST_ANGLE_SPEED; // 单位ms
+            leg_speed_l = angle_l / move_time;
+            leg_speed_r = angle_r / move_time;
             stand_up_phase = ADJUST_ANGLE;
         }
     } else if (stand_up_phase == ADJUST_ANGLE) {
@@ -269,13 +274,13 @@ void WheelLeg::ctrl_isr_stand_up() {
             stand_up_phase = RETRACT_LEG;
         }
     } else if (stand_up_phase == RETRACT_LEG) {
-        if (length_l > target_leg_length) length_l -= 0.0005f;
-        if (length_r > target_leg_length) length_r -= 0.0005f;
+        if (length_l > target_leg_length) length_l -= LEG_RETRACT_SPEED;
+        if (length_r > target_leg_length) length_r -= LEG_RETRACT_SPEED;
         if (length_l <= target_leg_length && length_r <= target_leg_length) {
             stand_up_phase = MAINTAIN;
         }
     } else if (stand_up_phase == MAINTAIN) {
-        if (count++ > 2000) stand_up_phase = EXIT; // 维持2秒后退出
+        if (count++ > 1000) stand_up_phase = EXIT; // 维持1秒后退出
     } else if (stand_up_phase == EXIT) {
         set_status(DISABLE);
         // set_status(STANDING);
@@ -318,14 +323,11 @@ void WheelLeg::ctrl_isr_standing() {
         );
     };
 
-    static bool flag = true;
-    static float leg_angle_diff = 0;
-    static float leg_angle = 0;
+    const float leg_angle_diff = roll_pid.calc(roll); // roll轴平衡
+    const float leg_angle = pitch_pid.calc(pitch);    // pitch轴平衡
+
     // 分成500Hz错峰控制
-    if (flag) {
-        leg_angle_diff = roll_pid.calc(roll); // roll轴平衡
-        leg_angle = pitch_pid.calc(pitch);    // pitch轴平衡
-    }
+    static bool flag = true;
     if (flag) leg_control(left_leg, target_leg_length - leg_angle_diff, -leg_angle);
     else leg_control(right_leg, target_leg_length + leg_angle_diff, -leg_angle);
     flag = !flag;
@@ -355,12 +357,10 @@ void WheelLeg::ctrl_isr_floating() {
         );
     };
 
-    static bool flag = true;
-    static float leg_angle_diff = 0;
+    const float leg_angle_diff = roll_pid.calc(roll); // roll轴平衡
+
     // 分成500Hz错峰控制
-    if (flag) {
-        leg_angle_diff = roll_pid.calc(roll); // roll轴平衡
-    }
+    static bool flag = true;
     if (flag) leg_control(left_leg, target_leg_length - leg_angle_diff);
     else leg_control(right_leg, target_leg_length + leg_angle_diff);
     flag = !flag;
