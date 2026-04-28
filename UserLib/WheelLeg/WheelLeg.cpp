@@ -119,8 +119,7 @@ static enum StandUpPhase {
     EXTEND_LEG,   // 伸腿
     ADJUST_ANGLE, // 调整角度
     RETRACT_LEG,  // 收腿
-    MAINTAIN,     // 维持
-    EXIT          // 退出
+    STAND,        // 起立
 } stand_up_phase{INIT};
 
 void WheelLeg::set_status(const Status status) {
@@ -279,13 +278,20 @@ void WheelLeg::ctrl_isr_stand_up() {
         if (length_l > target_leg_length) length_l -= LEG_RETRACT_SPEED;
         if (length_r > target_leg_length) length_r -= LEG_RETRACT_SPEED;
         if (length_l <= target_leg_length && length_r <= target_leg_length) {
-            stand_up_phase = MAINTAIN;
+            stand_up_phase = STAND;
         }
-    } else if (stand_up_phase == MAINTAIN) {
-        if (count++ > 1000) stand_up_phase = EXIT; // 维持1秒后退出
-    } else if (stand_up_phase == EXIT) {
-        set_status(DISABLE);
-        // set_status(STANDING);
+    } else if (stand_up_phase == STAND) {
+        const float balance_angle = balance_angle_l + (target_leg_length - Leg::min_leg_length) /
+                                    (Leg::max_leg_length - Leg::min_leg_length) * (balance_angle_h - balance_angle_l);
+        if (std::abs(theta - balance_angle) < 0.15f && std::abs(omega) < 0.05f && std::abs(speed) < 0.2f) { count++; }
+        // 站立1000周期后,如果姿态稳定,则切换到STANDING状态
+        if (count > 1000) {
+            set_status(DISABLE);
+            // set_status(STANDING);
+        }
+
+        target_pitch_angle = pitch; // 即禁用pitch稳定
+        ctrl_isr_standing();
         return;
     }
 
