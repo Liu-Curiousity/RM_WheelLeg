@@ -134,8 +134,8 @@ void WheelLeg::set_status(const Status status) {
             stand_up_phase = INIT;
             break;
         case STANDING:
-            displacement = 0;
-            pitch_pid.set_sum_error(0); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
+            displacement = 0;  // 站立时重置位移, 避免离地时过度补偿
+            pitch_pid.reset(); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
             break;
         case FLOATING:
             break;
@@ -145,10 +145,12 @@ void WheelLeg::set_status(const Status status) {
     }
 }
 
-void WheelLeg::ctrl(float target_speed, float target_yaw_speed, float target_leg_length) {
+void WheelLeg::ctrl(float target_speed, float target_yaw_speed, float target_leg_length, float target_pitch_angle) {
     this->target_speed = target_speed;
     this->target_yaw_speed = target_yaw_speed;
     this->target_leg_length = Leg::min_leg_length + (Leg::max_leg_length - Leg::min_leg_length) * target_leg_length;
+    // TODO: 与腿长关联
+    this->target_pitch_angle = std::clamp(target_pitch_angle, -0.1f, 0.1f);
 }
 
 void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
@@ -323,6 +325,7 @@ void WheelLeg::ctrl_isr_standing() {
         );
     };
 
+    pitch_pid.SetTarget(target_pitch_angle);
     const float leg_angle_diff = roll_pid.calc(roll); // roll轴平衡
     const float leg_angle = pitch_pid.calc(pitch);    // pitch轴平衡
 

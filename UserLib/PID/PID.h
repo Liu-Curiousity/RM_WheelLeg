@@ -57,6 +57,16 @@ public:
     void set_sum_error(const float sum_error) { PID::sum_error = sum_error; }
 
     /**
+     * @brief 复位PID运行时状态
+     */
+    void reset() {
+        error = 0;
+        pre_error = 0;
+        sum_error = 0;
+        output = 0;
+    }
+
+    /**
      * @brief PID计算
      * @param input PID观测值
      * @return PID计算结果

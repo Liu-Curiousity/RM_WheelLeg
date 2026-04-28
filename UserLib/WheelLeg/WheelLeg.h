@@ -136,8 +136,9 @@ public:
      * @param target_speed 目标速度，单位m/s
      * @param target_yaw_speed 目标yaw速度，单位rad/s
      * @param target_leg_length 目标腿长，范围0~1
+     * @param target_pitch_angle 目标pitch角度(受到腿长约束)，单位rad
      */
-    void ctrl(float target_speed, float target_yaw_speed, float target_leg_length);
+    void ctrl(float target_speed, float target_yaw_speed, float target_leg_length, float target_pitch_angle);
 
     /**
      * @brief 控制轮腿系统,在定时器中断中调用
@@ -148,9 +149,10 @@ public:
     void ctrl_isr(float yaw, float roll, float pitch);
 
 private:
-    float target_speed{};      // 目标速度, 单位m/s
-    float target_yaw_speed{};  // 目标yaw速度, 单位rad/s
-    float target_leg_length{}; // 目标腿长,单位m, 关节到轮毂中心
+    float target_speed{};       // 目标速度, 单位m/s
+    float target_yaw_speed{};   // 目标yaw速度, 单位rad/s
+    float target_leg_length{};  // 目标腿长,单位m, 关节到轮毂中心
+    float target_pitch_angle{}; // 目标pitch角度, 单位rad
 
     Leg left_leg, right_leg;
     GM3508 &left_wheel, &right_wheel;
