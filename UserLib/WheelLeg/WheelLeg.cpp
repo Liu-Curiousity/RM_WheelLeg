@@ -121,30 +121,31 @@ void WheelLeg::update_attitude() {
 
 #include "PID/PID.h"
 
+constexpr float ctrl_frequency = 1000.0f; // 控制频率
 PID yaw_pid{
     PID::PID_type::position_type,
-    0.2f, 0.0f, 18.0f,
+    0.2f, 0.0f, 0.018f, 1 / ctrl_frequency,
     1000, -1000,
     0.3f, -0.3f
 };
 
 PID pitch_pid{
     PID::PID_type::position_type,
-    1.0f, 0.05f, 8.0f,
+    1.0f, 50.0f, 0.008f, 1 / ctrl_frequency,
     20, -20,
     std::numbers::pi_v<float> / 4, -std::numbers::pi_v<float> / 4
 };
 
 // PID pitch_pid{
 //     PID::PID_type::position_type,
-//     1.0f, 0.00001f, 0.0f,
+//     1.0f, 0.00001f, 0.0f,1,
 //     1000, -1000,
 //     0.5f, -0.5f
 // };
 
 PID roll_pid{
     PID::PID_type::position_type,
-    0.25f, 0.0005f, 0.0f,
+    0.25f, 0.5f, 0.0f, 1 / ctrl_frequency,
     20, -20,
     0.1f, -0.1f
 };

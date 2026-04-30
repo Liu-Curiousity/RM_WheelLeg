@@ -17,37 +17,38 @@ GM3508 WheelMotors[2]{
     GM3508(&hfdcan2, 0x4)
 };
 
-WheelLeg wheel_leg(1000,
+constexpr float ctrl_frequency = 1000.0f; // 控制频率
+WheelLeg wheel_leg(ctrl_frequency,
                    WheelMotors[0], WheelMotors[1],
                    Leg(LegMotors[3], LegMotors[0],
                        PID{
                            PID::PID_type::position_type,
-                           1300.0f, 0.0f, 38000.0f,
+                           1300.0f, 0.0f, 76.0f, 2 / ctrl_frequency,
                            0.05f, -0.05f,
                            130.0f, -130.0f
                        },
                        PID{
                            PID::PID_type::position_type,
-                           140.0, 0.0f, 4000.0f,
+                           140.0, 0.0f, 8.0f, 2 / ctrl_frequency,
                            20.0f, -20.0f,
                            60.0f, -60.0f
                        }),
                    Leg(LegMotors[2], LegMotors[1],
                        PID{
                            PID::PID_type::position_type,
-                           1300.0f, 0.0f, 38000.0f,
+                           1300.0f, 0.0f, 76.0f, 2 / ctrl_frequency,
                            0.05f, -0.05f,
                            130.0f, -130.0f
                        },
                        PID{
                            PID::PID_type::position_type,
-                           140.0, 0.0f, 4000.0f,
+                           140.0, 0.0f, 8.0f, 2 / ctrl_frequency,
                            20.0f, -20.0f,
                            60.0f, -60.0f
                        }),
                    PID{
                        PID::PID_type::position_type,
-                       0.003f, 0.0f, 0.0f
+                       0.003f, 0.0f, 0.0f, 1 / ctrl_frequency
                    });
 
 void FDCAN_Init();
