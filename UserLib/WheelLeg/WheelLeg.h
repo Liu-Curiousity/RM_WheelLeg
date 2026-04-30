@@ -32,8 +32,8 @@ public:
 
     static constexpr float LEG_LENGTH_1 = 0.195f;   // 上腿长度(m)
     static constexpr float LEG_LENGTH_2 = 0.225f;   // 下腿长度(m)
-    constexpr static float min_leg_length = 0.225f; // 最短腿长, 关节到轮毂中心
-    constexpr static float max_leg_length = 0.345f; // 最长腿长, 关节到轮毂中心
+    constexpr static float min_leg_length = 0.210f; // 最短腿长, 关节到轮毂中心
+    constexpr static float max_leg_length = 0.340f; // 最长腿长, 关节到轮毂中心
 
     void enable() const;
     void disable() const;
@@ -125,8 +125,8 @@ public:
     // 配置参数
     const uint16_t ctrl_frequency;         // 控制频率, 单位Hz
     constexpr static float weight = 13.0f; // 整车质量, 单位kg
-    float balance_angle_h = 0.05f;         // 腿最长时的平衡角, 单位rad
-    float balance_angle_l = 0.1f;          // 腿最短时的平衡角, 单位rad
+    float balance_angle_h = 0.09f;         // 腿最长时的平衡角, 单位rad
+    float balance_angle_l = 0.13f;         // 腿最短时的平衡角, 单位rad
     float K[4]{1.0f, 0.24f, 2.4f, 0.26f};  // LQR控制器增益, 可以根据实际情况调整
 
     void set_status(Status status);

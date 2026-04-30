@@ -122,11 +122,12 @@ void WheelLeg::update_attitude() {
 #include "PID/PID.h"
 
 constexpr float ctrl_frequency = 1000.0f; // 控制频率
+
 PID yaw_pid{
     PID::PID_type::position_type,
-    0.2f, 0.0f, 0.018f, 1 / ctrl_frequency,
-    1000, -1000,
-    0.3f, -0.3f
+    0.05f, 0.2f, 0.0002f, 1 / ctrl_frequency,
+    0.05, -0.05,
+    0.5f, -0.5f
 };
 
 PID pitch_pid{
@@ -334,16 +335,13 @@ void WheelLeg::ctrl_isr_stand_up() {
 // 站立模式
 void WheelLeg::ctrl_isr_standing() {
     /** 1.轮子控制 **/
-    static float yaw_target = 0;
-
-    yaw_target = wrap(yaw_target - target_yaw_speed);
+    yaw_pid.SetTarget(target_yaw_speed);
+    float yaw_torque = yaw_pid.calc(omega_yaw);
 
     const float balance_angle = balance_angle_l + (target_leg_length - Leg::min_leg_length) /
                                 (Leg::max_leg_length - Leg::min_leg_length) * (balance_angle_h - balance_angle_l);
     const float torque =
         -(K[0] * displacement + K[1] * (speed - target_speed) + K[2] * (theta - balance_angle) + K[3] * omega);
-    const float yaw_torque =
-        yaw_pid.calc(wrap(yaw - yaw_target));
     left_wheel.setTorque(torque + yaw_torque);
     right_wheel.setTorque(-torque + yaw_torque);
     GM3508::send_message();
