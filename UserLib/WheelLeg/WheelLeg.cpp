@@ -41,7 +41,7 @@ dqDomain Leg::getSpeed() const {
     const float leg_speed = (LegMotor2.speed - LegMotor1.speed) / 2 * -sin_theta *
                             (LEG_LENGTH_1 + LEG_LENGTH_1 * LEG_LENGTH_1 * cos_theta /
                              sqrt(LEG_LENGTH_2 * LEG_LENGTH_2 - LEG_LENGTH_1 * LEG_LENGTH_1 * sin_theta * sin_theta));
-    return {leg_speed, LegMotor1.speed + LegMotor2.speed};
+    return {leg_speed, (LegMotor1.speed + LegMotor2.speed) / 2};
 }
 
 dqDomain Leg::getTorque() const {
@@ -107,12 +107,12 @@ void WheelLeg::update_attitude() {
         this->omega_yaw = omega_yaw * ctrl_frequency;         // unit: rad/s
 
     /** 3.更新omega **/
-    // TODO: 腿部角速度应改成从电机读取，而非角度微分
-    static float previous_theta = 0.0f;
-    const float omega = wrap(theta - previous_theta); // unit:rad/ms
-    previous_theta = theta;
-    if (std::abs(omega) < std::numbers::pi_v<float> / 10) // 大于18°/ms认为是异常值
-        this->omega = omega * ctrl_frequency;             // unit: rad/s, 角速度
+    static float previous_pitch = 0.0f;
+    float omega = wrap(pitch - previous_pitch) * ctrl_frequency; // unit:rad/s
+    previous_pitch = pitch;
+    omega += left_leg.getSpeed().q / 2 + right_leg.getSpeed().q / 2;       // 加上腿部摆动引起的角速度
+    if (std::abs(omega) < std::numbers::pi_v<float> * ctrl_frequency / 10) // 大于18°/ms认为是异常值
+        this->omega = omega;                                               // unit: rad/s, 角速度
 
     /** 4.更新speed和displacement **/
     speed = (right_wheel.speed - left_wheel.speed) / 2 / 15.8f * 0.0575f;          // 15.8为减速比,0.0575为轮子半径, unit: m/s
@@ -392,7 +392,7 @@ void WheelLeg::ctrl_isr_floating() {
             {target_length, angle},
             {
                 F_g * cos(std::clamp(pitch, -0.6f, 0.6f) + angle),
-                -F_g * sin(std::clamp(pitch, -0.6f, 0.6f) + angle) * length - 0.75f * omega
+                -F_g * sin(std::clamp(pitch, -0.6f, 0.6f) + angle) * length - 1.5f * omega
             }
         );
     };
