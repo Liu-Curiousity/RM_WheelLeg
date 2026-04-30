@@ -70,9 +70,10 @@ public:
     /**
      * @brief PID计算
      * @param input PID观测值
+     * @param dinput PID观测值的微分,若外部可以直接获取微分传入,则用外部微分替换PID内部的差分
      * @return PID计算结果
      * */
-    [[nodiscard]] float calc(float input);
+    [[nodiscard]] float calc(float input, float dinput = NAN);
 
     /*设置参数*/
     float target{0};   // 目标值
@@ -87,14 +88,14 @@ public:
     float output_limit_n{NAN};    // 输出限幅下限
 private:
     /*中间(运行时)变量*/
-    float error{0};     // 上一次的偏差值
-    float input{0};     // 上一次的输入值
-    float pre_error{0}; // 上上一次的偏差值,仅增量式PID使用
-    float sum_error{0}; // 累计偏差值,仅位置式PID使用
-    float output{0};    // PID输出值
+    float error{0};      // 上一次的偏差值
+    float pre_target{0}; // 上一次的目标值
+    float pre_error{0};  // 上上一次的偏差值,仅增量式PID使用
+    float sum_error{0};  // 累计偏差值,仅位置式PID使用
+    float output{0};     // PID输出值
 };
 
-inline float PID::calc(const float input) {
+inline float PID::calc(const float input, float dinput) {
     const float error_ = target - input;
     if (PID_type == position_type) {
         /***位置式PID公式:u=Kpe(t)+Ki*e(t)的积分+Kd[e(t)-e(t-1)]***/
@@ -106,15 +107,17 @@ inline float PID::calc(const float input) {
             if (sum_error <= sum_error_limit_n) sum_error = sum_error_limit_n;
         output = kp * error_ +
                  ki * sum_error +
-                 kd / Ts * (error_ - error);
+                 kd * (std::isnan(dinput) ? (error_ - error) / Ts : (target - pre_target) / Ts - dinput);
         error = error_;
+        pre_target = target;
     } else if (PID_type == delta_type) {
         /***增量式PID公式:du=Kp[e(t)-e(t-1)]+Kie(t)+Kd[e(t)-2e(t-1)+e(t-2)]***/
         output += kp * (error_ - error) +
-            ki * Ts * (error_) +
-            kd / Ts * (error_ - 2 * error + pre_error);
+            ki * (error_) * Ts +
+            kd * (error_ - 2 * error + pre_error) / Ts;
         pre_error = error;
         error = error_;
+        pre_target = target;
     }
     /*输出限幅*/
     if (!std::isnan(output_limit_p))

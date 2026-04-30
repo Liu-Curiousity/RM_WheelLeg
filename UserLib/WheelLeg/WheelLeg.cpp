@@ -70,7 +70,7 @@ void Leg::setPosition(dqDomain position, const dqDomain torque) {
     else
         PID_angle.SetTarget(position.q);
     setTorque({
-        // TODO: PID的微分项,应从角度差分改成读电机转速做反馈
+        // TODO: PID的微分项,应从角度差分改成读电机转速做反馈。实测单环效果变好，但整体效果变差
         torque.d + PID_length.calc(length),
         torque.q + PID_angle.calc(angle)
     });

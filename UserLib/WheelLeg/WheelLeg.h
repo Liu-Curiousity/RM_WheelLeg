@@ -125,8 +125,8 @@ public:
     // 配置参数
     const uint16_t ctrl_frequency;             // 控制频率, 单位Hz
     constexpr static float weight = 13.0f;     // 整车质量, 单位kg
-    float balance_angle_h = 0.19f;             // 腿最长时的平衡角, 单位rad
-    float balance_angle_l = 0.235f;            // 腿最短时的平衡角, 单位rad
+    float balance_angle_h = 0.0f;              // 腿最长时的平衡角, 单位rad
+    float balance_angle_l = 0.0f;              // 腿最短时的平衡角, 单位rad
     float K[4]{0.0911f, 0.1821f, 0.7f, 0.09f}; // LQR控制器增益, 经验值, 可以根据实际情况调整
     // float K[4]{1.0f, 0.4, 2.8f, 0.21f}; // LQR控制器增益, 经验值, 可以根据实际情况调整
 
