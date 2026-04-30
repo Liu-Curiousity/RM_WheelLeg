@@ -8,6 +8,7 @@
 
 extern ET08A et08a;
 extern WheelLeg wheel_leg;
+extern DM_Motor LegMotors[4];
 
 __attribute__((section(".bss_D1")))
 struct DebugData {

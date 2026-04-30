@@ -115,8 +115,8 @@ void WheelLeg::update_attitude() {
         this->omega = omega;                                               // unit: rad/s, 角速度
 
     /** 4.更新speed和displacement **/
-    speed = (right_wheel.speed - left_wheel.speed) / 2 / 15.8f * 0.0575f;          // 15.8为减速比,0.0575为轮子半径, unit: m/s
-    displacement = std::clamp(displacement + speed / ctrl_frequency, -0.5f, 0.5f); // 底盘位移, 前方为正, unit: m
+    speed = (right_wheel.speed - left_wheel.speed) / 2 / 15.8f * 0.0575f;            // 15.8为减速比,0.0575为轮子半径, unit: m/s
+    displacement = std::clamp(displacement + speed / ctrl_frequency, -0.04f, 0.04f); // 底盘位移, 前方为正, unit: m
 }
 
 #include "PID/PID.h"
@@ -135,13 +135,6 @@ PID pitch_pid{
     20, -20,
     std::numbers::pi_v<float> / 4, -std::numbers::pi_v<float> / 4
 };
-
-// PID pitch_pid{
-//     PID::PID_type::position_type,
-//     1.0f, 0.00001f, 0.0f,1,
-//     1000, -1000,
-//     0.5f, -0.5f
-// };
 
 PID roll_pid{
     PID::PID_type::position_type,
@@ -267,9 +260,10 @@ void WheelLeg::ctrl_isr_stand_up() {
     right_wheel.setTorque(0);
     GM3508::send_message();
 
-    constexpr float LEG_EXTEND_SPEED = 0.00025f;                                   // 伸腿速度,单位m/Hz,即1kHz下0.25m/s
-    constexpr float LEG_RETRACT_SPEED = 0.0005f;                                   // 伸腿速度,单位m/Hz,即1kHz下0.5m/s
+    constexpr float LEG_EXTEND_SPEED = 0.0003f;                                    // 伸腿速度,单位m/Hz,即1kHz下0.3m/s
+    constexpr float LEG_RETRACT_SPEED = 0.0007f;                                   // 伸腿速度,单位m/Hz,即1kHz下0.7m/s
     constexpr float LEG_ADJUST_ANGLE_SPEED = 2 * std::numbers::pi_v<float> / 3000; // 调整角度速度,单位rad/Hz,即1kHz下20rpm
+    constexpr float LEG_STAND_ANGLE = 0.4f;                                        // 自起角度
 
     // 500Hz频率控制
     static float length_l, angle_l;
@@ -296,18 +290,19 @@ void WheelLeg::ctrl_isr_stand_up() {
             stand_up_phase = ADJUST_ANGLE;
         }
     } else if (stand_up_phase == ADJUST_ANGLE) {
-        if (angle_l < 0.1f || angle_l > 0.2f)
+        if (angle_l < LEG_STAND_ANGLE - 0.05f || angle_l > LEG_STAND_ANGLE)
             angle_l = wrap(angle_l - leg_speed_l);
-        if (angle_r < 0.1f || angle_r > 0.2f)
+        if (angle_r < LEG_STAND_ANGLE - 0.05f || angle_r > LEG_STAND_ANGLE)
             angle_r = wrap(angle_r - leg_speed_r);
-        if ((angle_l >= 0.1f && angle_l <= 0.2f) && (angle_r >= 0.1f && angle_r <= 0.2f)) {
+        if (angle_l >= LEG_STAND_ANGLE - 0.05f && angle_l <= LEG_STAND_ANGLE &&
+            angle_r >= LEG_STAND_ANGLE - 0.05f && angle_r <= LEG_STAND_ANGLE) {
             stand_up_phase = RETRACT_LEG;
         }
     } else if (stand_up_phase == RETRACT_LEG) {
-        if (length_l > 0.275f) length_l -= LEG_RETRACT_SPEED;
-        if (length_r > 0.275f) length_r -= LEG_RETRACT_SPEED;
-        if (length_l <= 0.275f && length_r <= 0.275f) { count++; } else { count = 0; }
-        if (count == 100) {
+        if (length_l > Leg::min_leg_length) length_l -= LEG_RETRACT_SPEED;
+        if (length_r > Leg::min_leg_length) length_r -= LEG_RETRACT_SPEED;
+        if (length_l <= Leg::min_leg_length && length_r <= Leg::min_leg_length) { count++; } else { count = 0; }
+        if (count == 50) {
             stand_up_phase = STAND;
             displacement = 0;  // 站立时重置位移, 避免离地时过度补偿
             pitch_pid.reset(); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
@@ -315,13 +310,13 @@ void WheelLeg::ctrl_isr_stand_up() {
     } else if (stand_up_phase == STAND) {
         const float balance_angle = balance_angle_l + (target_leg_length - Leg::min_leg_length) /
                                     (Leg::max_leg_length - Leg::min_leg_length) * (balance_angle_h - balance_angle_l);
-        if (std::abs(theta - balance_angle) < 0.2f && std::abs(omega) < 0.55f && std::abs(speed) < 0.3f) {
+        if (std::abs(theta - balance_angle) < 0.1f && std::abs(omega) < 0.55f && std::abs(speed) < 0.4f) {
             count++;
         } else {
             count = 0;
         }
-        // 站立1000周期后,如果姿态稳定,则切换到STANDING状态
-        if (count > 1000) {
+        // 站立100ms后,如果姿态稳定,则切换到STANDING状态
+        if (count > 100) {
             set_status(STANDING);
         }
 

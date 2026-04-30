@@ -23,13 +23,13 @@ public:
         spd_mode = 0x200
     };
 
-    constexpr static float PMAX = 12.5f;    // 位置最大值(rad)
-    constexpr static float VMAX = 45.0f;    // 速度最大值(rad/s)
-    constexpr static float TMAX = 54.0f;    // 力矩最大
-    constexpr static float KP_MIN = 0.0f;   // 力矩最大
-    constexpr static float KP_MAX = 500.0f; // 力矩最大
-    constexpr static float KD_MIN = 0.0f;   // 力矩最大
-    constexpr static float KD_MAX = 5.0f;   // 力矩最大
+    constexpr static float PMAX = 6.283185f; // 位置最大值(rad)
+    constexpr static float VMAX = 45.0f;     // 速度最大值(rad/s)
+    constexpr static float TMAX = 54.0f;     // 力矩最大
+    constexpr static float KP_MIN = 0.0f;    // 力矩最大
+    constexpr static float KP_MAX = 500.0f;  // 力矩最大
+    constexpr static float KD_MIN = 0.0f;    // 力矩最大
+    constexpr static float KD_MAX = 5.0f;    // 力矩最大
 
     DM_Motor(FDCAN_HandleTypeDef *hcan, const uint8_t id, const ctrl_mode mode, const bool mirror = false) :
         id(id), mirror(mirror ? -1 : 1), mode(mode), hcan(hcan) {}
