@@ -14,9 +14,8 @@ struct DebugData {
     float status;
     float speed;
     float theta;
+    float omega;
     float displacement;
-    float F_l;
-    float F_r;
     float Angle_l;
     float Angle_r;
     uint8_t eof[4]{0x00, 0x00, 0x80, 0x7f};
@@ -30,15 +29,8 @@ void StartDebugTask(void *argument) {
         debug_data.status = wheel_leg.status;
         debug_data.speed = wheel_leg.speed;
         debug_data.theta = wheel_leg.theta;
+        debug_data.omega = wheel_leg.omega;
         debug_data.displacement = wheel_leg.displacement;
-
-        auto [force_l,torque_l] = wheel_leg.left_leg.getTorque();
-        auto [force_r,torque_r] = wheel_leg.right_leg.getTorque();
-
-        debug_data.F_l =
-            force_l * cos(wheel_leg.theta) - torque_l * sin(wheel_leg.theta) / wheel_leg.left_leg.getPosition().d;
-        debug_data.F_r =
-            force_r * cos(wheel_leg.theta) - torque_r * sin(wheel_leg.theta) / wheel_leg.right_leg.getPosition().d;
 
         auto [length_l,angle_l] = wheel_leg.left_leg.getPosition();
         auto [length_r,angle_r] = wheel_leg.right_leg.getPosition();

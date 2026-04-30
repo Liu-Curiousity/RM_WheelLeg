@@ -5,7 +5,8 @@
 #include "WheelLeg.h"
 #include "sys_public.h"
 
-static float wrap(float value, const float min, const float max) {
+static float wrap(float value, const float min = -std::numbers::pi_v<float>,
+                  const float max = std::numbers::pi_v<float>) {
     value = std::fmod(value - min, max - min);
     return value < 0 ? value + max : value + min;
 }
@@ -28,7 +29,7 @@ dqDomain Leg::getPosition() const {
     const float leg_length = LEG_LENGTH_1 * cos_theta +
                              sqrt(LEG_LENGTH_2 * LEG_LENGTH_2 - LEG_LENGTH_1 * LEG_LENGTH_1 * sin_theta * sin_theta);
     return {
-        leg_length, wrap((LegMotor1.angle + LegMotor2.angle) / 2, -std::numbers::pi_v<float>, std::numbers::pi_v<float>)
+        leg_length, wrap((LegMotor1.angle + LegMotor2.angle) / 2)
     };
 }
 
@@ -61,7 +62,7 @@ void Leg::setTorque(const dqDomain torque) const {
 void Leg::setPosition(dqDomain position, const dqDomain torque) {
     auto [length,angle] = getPosition();
     PID_length.SetTarget(std::clamp(position.d, min_leg_length, max_leg_length));
-    position.q = wrap(position.q, -std::numbers::pi_v<float>, std::numbers::pi_v<float>);
+    position.q = wrap(position.q);
     if (position.q - angle > std::numbers::pi_v<float>)
         PID_angle.SetTarget(position.q - 2 * std::numbers::pi_v<float>);
     else if (position.q - angle < -std::numbers::pi_v<float>)
@@ -91,6 +92,33 @@ void WheelLeg::disable() {
     enabled = false;
 }
 
+void WheelLeg::update_attitude() {
+    /** 1.更新theta **/
+    float leg_angle = (left_leg.getPosition().q + right_leg.getPosition().q) / 2; // 腿部夹角(相对于车身), [-pi,pi], unit: rad
+    if (std::abs(left_leg.getPosition().q - right_leg.getPosition().q) > std::numbers::pi_v<float>)
+        leg_angle = wrap(leg_angle + std::numbers::pi_v<float>); // 取劣角
+    theta = wrap(pitch + leg_angle);                             // 与垂直方向的夹角, 前倾为正, [-pi,pi], unit: rad
+
+    /** 2.更新omega_yaw **/
+    static float previous_yaw = 0.0f;
+    const float omega_yaw = wrap(yaw - previous_yaw); // unit:rad/ms
+    previous_yaw = yaw;
+    if (std::abs(omega_yaw) < std::numbers::pi_v<float> / 10) // 大于18°/ms认为是异常值
+        this->omega_yaw = omega_yaw * ctrl_frequency;         // unit: rad/s
+
+    /** 3.更新omega **/
+    // TODO: 腿部角速度应改成从电机读取，而非角度微分
+    static float previous_theta = 0.0f;
+    const float omega = wrap(theta - previous_theta); // unit:rad/ms
+    previous_theta = theta;
+    if (std::abs(omega) < std::numbers::pi_v<float> / 10) // 大于18°/ms认为是异常值
+        this->omega = omega * ctrl_frequency;             // unit: rad/s, 角速度
+
+    /** 4.更新speed和displacement **/
+    speed = (right_wheel.speed - left_wheel.speed) / 2 / 15.8f * 0.0575f;          // 15.8为减速比,0.0575为轮子半径, unit: m/s
+    displacement = std::clamp(displacement + speed / ctrl_frequency, -0.5f, 0.5f); // 底盘位移, 前方为正, unit: m
+}
+
 #include "PID/PID.h"
 
 PID yaw_pid{
@@ -106,6 +134,13 @@ PID pitch_pid{
     20, -20,
     std::numbers::pi_v<float> / 4, -std::numbers::pi_v<float> / 4
 };
+
+// PID pitch_pid{
+//     PID::PID_type::position_type,
+//     1.0f, 0.00001f, 0.0f,
+//     1000, -1000,
+//     0.5f, -0.5f
+// };
 
 PID roll_pid{
     PID::PID_type::position_type,
@@ -158,14 +193,7 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
     this->yaw = yaw;
     this->roll = roll;
     this->pitch = pitch;
-
-    // 更新状态
-    static float previous_theta = 0.0f;
-    theta = pitch + (left_leg.getPosition().q + right_leg.getPosition().q) / 2;      // unit: rad, 与垂直方向的夹角, 前倾为正
-    speed = (right_wheel.speed - left_wheel.speed) / 2 / 15.8f * 0.0575f;            // unit: m/s, 15.8为减速比,0.0575为轮子半径
-    displacement = std::clamp(displacement + speed / ctrl_frequency, -0.05f, 0.05f); // unit: m, 底盘位移, 前方为正
-    omega = (theta - previous_theta) * ctrl_frequency;                               // unit: rad/s, 角速度
-    previous_theta = theta;
+    update_attitude();
 
     // 判断是否离地
     static uint8_t count = 0;
@@ -267,27 +295,30 @@ void WheelLeg::ctrl_isr_stand_up() {
             stand_up_phase = ADJUST_ANGLE;
         }
     } else if (stand_up_phase == ADJUST_ANGLE) {
-        if (angle_l < 0 || angle_l > 0.1f)
-            angle_l = wrap(angle_l - leg_speed_l, -std::numbers::pi_v<float>, std::numbers::pi_v<float>);
-        if (angle_r < 0 || angle_r > 0.1f)
-            angle_r = wrap(angle_r - leg_speed_r, -std::numbers::pi_v<float>, std::numbers::pi_v<float>);
-        if ((angle_l >= 0 && angle_l <= 0.1f) && (angle_r >= 0 && angle_r <= 0.1f)) {
+        if (angle_l < 0.1f || angle_l > 0.2f)
+            angle_l = wrap(angle_l - leg_speed_l);
+        if (angle_r < 0.1f || angle_r > 0.2f)
+            angle_r = wrap(angle_r - leg_speed_r);
+        if ((angle_l >= 0.1f && angle_l <= 0.2f) && (angle_r >= 0.1f && angle_r <= 0.2f)) {
             stand_up_phase = RETRACT_LEG;
         }
     } else if (stand_up_phase == RETRACT_LEG) {
-        if (length_l > target_leg_length) length_l -= LEG_RETRACT_SPEED;
-        if (length_r > target_leg_length) length_r -= LEG_RETRACT_SPEED;
-        if (length_l <= target_leg_length && length_r <= target_leg_length) {
+        if (length_l > 0.275f) length_l -= LEG_RETRACT_SPEED;
+        if (length_r > 0.275f) length_r -= LEG_RETRACT_SPEED;
+        if (length_l <= 0.275f && length_r <= 0.275f) {
             stand_up_phase = STAND;
         }
     } else if (stand_up_phase == STAND) {
         const float balance_angle = balance_angle_l + (target_leg_length - Leg::min_leg_length) /
                                     (Leg::max_leg_length - Leg::min_leg_length) * (balance_angle_h - balance_angle_l);
-        if (std::abs(theta - balance_angle) < 0.15f && std::abs(omega) < 0.05f && std::abs(speed) < 0.2f) { count++; }
+        if (std::abs(theta - balance_angle) < 0.15f && std::abs(omega) < 0.55f && std::abs(speed) < 0.3f) {
+            count++;
+        } else {
+            count = 0;
+        }
         // 站立1000周期后,如果姿态稳定,则切换到STANDING状态
         if (count > 1000) {
-            set_status(DISABLE);
-            // set_status(STANDING);
+            set_status(STANDING);
         }
 
         target_pitch_angle = pitch; // 即禁用pitch稳定
@@ -306,14 +337,14 @@ void WheelLeg::ctrl_isr_standing() {
     /** 1.轮子控制 **/
     static float yaw_target = 0;
 
-    yaw_target = wrap(yaw_target - target_yaw_speed, -std::numbers::pi_v<float>, std::numbers::pi_v<float>);
+    yaw_target = wrap(yaw_target - target_yaw_speed);
 
     const float balance_angle = balance_angle_l + (target_leg_length - Leg::min_leg_length) /
                                 (Leg::max_leg_length - Leg::min_leg_length) * (balance_angle_h - balance_angle_l);
     const float torque =
         -(K[0] * displacement + K[1] * (speed - target_speed) + K[2] * (theta - balance_angle) + K[3] * omega);
     const float yaw_torque =
-        yaw_pid.calc(wrap(yaw - yaw_target, -std::numbers::pi_v<float>, std::numbers::pi_v<float>));
+        yaw_pid.calc(wrap(yaw - yaw_target));
     left_wheel.setTorque(torque + yaw_torque);
     right_wheel.setTorque(-torque + yaw_torque);
     GM3508::send_message();
