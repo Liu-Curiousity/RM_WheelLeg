@@ -306,13 +306,16 @@ void WheelLeg::ctrl_isr_stand_up() {
     } else if (stand_up_phase == RETRACT_LEG) {
         if (length_l > 0.275f) length_l -= LEG_RETRACT_SPEED;
         if (length_r > 0.275f) length_r -= LEG_RETRACT_SPEED;
-        if (length_l <= 0.275f && length_r <= 0.275f) {
+        if (length_l <= 0.275f && length_r <= 0.275f) { count++; } else { count = 0; }
+        if (count == 100) {
             stand_up_phase = STAND;
+            displacement = 0;  // 站立时重置位移, 避免离地时过度补偿
+            pitch_pid.reset(); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
         }
     } else if (stand_up_phase == STAND) {
         const float balance_angle = balance_angle_l + (target_leg_length - Leg::min_leg_length) /
                                     (Leg::max_leg_length - Leg::min_leg_length) * (balance_angle_h - balance_angle_l);
-        if (std::abs(theta - balance_angle) < 0.15f && std::abs(omega) < 0.55f && std::abs(speed) < 0.3f) {
+        if (std::abs(theta - balance_angle) < 0.2f && std::abs(omega) < 0.55f && std::abs(speed) < 0.3f) {
             count++;
         } else {
             count = 0;
