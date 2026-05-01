@@ -165,8 +165,11 @@ void WheelLeg::set_status(const Status status) {
         case STANDING:
             displacement = 0;  // 站立时重置位移, 避免离地时过度补偿
             pitch_pid.reset(); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
+            roll_pid.reset();  // 同上
             break;
         case FLOATING:
+            break;
+        case UP_STEP:
             break;
         default:
             this->status = DISABLE;
@@ -217,7 +220,17 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
             set_status(STANDING);
             count = 0;
         }
-    }
+    } else count = 0;
+
+    // 判断上台阶
+    static uint8_t count_ = 0;
+    if (status == STANDING && left_leg.getPosition().q > 0.55f && right_leg.getPosition().q > 0.55f) {
+        count_++;
+        if (count_ > 10) {
+            set_status(UP_STEP);
+            count_ = 0;
+        }
+    } else count_ = 0;
 
     switch (status) {
         case DISABLE:
@@ -234,6 +247,9 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
             break;
         case FLOATING:
             ctrl_isr_floating();
+            break;
+        case UP_STEP:
+            ctrl_isr_up_step();
             break;
         default:
             set_status(DISABLE);
@@ -311,6 +327,7 @@ void WheelLeg::ctrl_isr_stand_up() {
             stand_up_phase = STAND;
             displacement = 0;  // 站立时重置位移, 避免离地时过度补偿
             pitch_pid.reset(); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
+            roll_pid.reset();  // 同上
         }
     } else if (stand_up_phase == STAND) {
         const float balance_angle = balance_angle_l + (target_leg_length - Leg::min_leg_length) /
@@ -402,5 +419,35 @@ void WheelLeg::ctrl_isr_floating() {
     static bool flag = true;
     if (flag) leg_control(left_leg, target_leg_length);
     else leg_control(right_leg, target_leg_length);
+    flag = !flag;
+}
+
+void WheelLeg::ctrl_isr_up_step() {
+    static uint32_t count = 0;
+    static float length = 0, angle = 0;
+    count++;
+    // TODO: 还有优化空间
+    if (count < 50) {
+        length = Leg::max_leg_length;
+        angle = 0.6f + count * 0.01f; // 0.6->1.1
+    } else if (count < 100) {
+        length = Leg::max_leg_length - (Leg::max_leg_length - Leg::min_leg_length) * (count - 50) / 50.0f;
+        angle = 1.1f - 0.014f * (count - 50); // 1.1->0.4
+    } else if (count < 105) {
+        displacement = 0;  // 站立时重置位移, 避免离地时过度补偿
+        pitch_pid.reset(); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
+        roll_pid.reset();  // 同上
+    } else if (count < 200) {
+        target_pitch_angle = pitch; // 即禁用pitch稳定
+        ctrl_isr_standing();
+        return;
+    } else {
+        count = 0;
+        set_status(STANDING);
+    }
+
+    static bool flag = true;
+    if (flag) left_leg.setPosition({length, angle});
+    else right_leg.setPosition({length, angle});
     flag = !flag;
 }

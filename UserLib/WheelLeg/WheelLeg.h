@@ -107,6 +107,7 @@ public:
         STAND_UP, // 起立
         STANDING, // 站立
         FLOATING, // 离地
+        UP_STEP,  // 上台阶
     };
 
     void enable();
@@ -166,6 +167,7 @@ private:
     void ctrl_isr_stand_up();
     void ctrl_isr_standing();
     void ctrl_isr_floating();
+    void ctrl_isr_up_step();
 };
 
 #endif //WHEELLEG_WHEELLEG_H
