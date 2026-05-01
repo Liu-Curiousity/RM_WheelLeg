@@ -179,7 +179,7 @@ void WheelLeg::ctrl(float target_speed, float target_yaw_speed, float target_leg
     this->target_yaw_speed = target_yaw_speed;
     this->target_leg_length = Leg::min_leg_length + (Leg::max_leg_length - Leg::min_leg_length) * target_leg_length;
     // TODO: 与腿长关联
-    this->target_pitch_angle = std::clamp(target_pitch_angle, -0.1f, 0.1f);
+    this->target_pitch_angle = std::clamp(target_pitch_angle, -0.2f, 0.2f);
 }
 
 void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
@@ -190,24 +190,28 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
     this->pitch = pitch;
     update_attitude();
 
+    auto is_leg_floating = [*this](const Leg& leg) {
+        const auto [force_l,torque_l] = leg.getTorque();
+        const auto leg_length = leg.getPosition().d;
+        // TODO: 应单独计算每条腿的角度
+        const float F_N = force_l * cos(theta) - torque_l * sin(theta) / leg_length; // 支持力
+        float threshold = 0;
+        if (status == STANDING) threshold = leg_length > Leg::max_leg_length - 0.01f ? 0.4f : 0.2f;
+        else if (status == FLOATING) threshold = leg_length > Leg::max_leg_length - 0.01f ? 0.65f : 0.6f;
+        else return false;
+        if (F_N < threshold * weight * 10 / 2) return true;
+        else return false;
+    };
+
     // 判断是否离地
     static uint8_t count = 0;
-    auto [force_l,torque_l] = left_leg.getTorque();
-    auto [force_r,torque_r] = right_leg.getTorque();
-    // TODO: 左右腿解算支持力用的角度应该分别计算
-    if (status == STANDING &&
-        force_l * cos(theta) - torque_l * sin(theta) / left_leg.getPosition().d < 0.2f * weight * 10 / 2 &&
-        force_r * cos(theta) - torque_r * sin(theta) / right_leg.getPosition().d < 0.2f * weight * 10 / 2
-    ) {
+    if (status == STANDING && is_leg_floating(left_leg) && is_leg_floating(right_leg)) {
         count++;
         if (count > 10) {
             set_status(FLOATING);
             count = 0;
         }
-    } else if (status == FLOATING &&
-               force_l * cos(theta) - torque_l * sin(theta) / left_leg.getPosition().d > 0.6f * weight * 10 / 2 &&
-               force_r * cos(theta) - torque_r * sin(theta) / right_leg.getPosition().d > 0.6f * weight * 10 / 2
-    ) {
+    } else if (status == FLOATING && !is_leg_floating(left_leg) && !is_leg_floating(right_leg)) {
         count++;
         if (count > 10) {
             set_status(STANDING);
@@ -394,11 +398,9 @@ void WheelLeg::ctrl_isr_floating() {
         );
     };
 
-    const float leg_angle_diff = roll_pid.calc(roll); // roll轴平衡
-
     // 分成500Hz错峰控制
     static bool flag = true;
-    if (flag) leg_control(left_leg, target_leg_length - leg_angle_diff);
-    else leg_control(right_leg, target_leg_length + leg_angle_diff);
+    if (flag) leg_control(left_leg, target_leg_length);
+    else leg_control(right_leg, target_leg_length);
     flag = !flag;
 }

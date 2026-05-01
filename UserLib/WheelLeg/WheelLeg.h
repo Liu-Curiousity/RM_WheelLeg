@@ -33,7 +33,7 @@ public:
     static constexpr float LEG_LENGTH_1 = 0.195f;   // 上腿长度(m)
     static constexpr float LEG_LENGTH_2 = 0.225f;   // 下腿长度(m)
     constexpr static float min_leg_length = 0.210f; // 最短腿长, 关节到轮毂中心
-    constexpr static float max_leg_length = 0.340f; // 最长腿长, 关节到轮毂中心
+    constexpr static float max_leg_length = 0.350f; // 最长腿长, 关节到轮毂中心
 
     void enable() const;
     void disable() const;

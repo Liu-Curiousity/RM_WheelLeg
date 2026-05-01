@@ -19,6 +19,8 @@ struct DebugData {
     float displacement;
     float Angle_l;
     float Angle_r;
+    float F_l;
+    float F_r;
     uint8_t eof[4]{0x00, 0x00, 0x80, 0x7f};
 } debug_data;
 
@@ -37,6 +39,13 @@ void StartDebugTask(void *argument) {
         auto [length_r,angle_r] = wheel_leg.right_leg.getPosition();
         debug_data.Angle_l = angle_l;
         debug_data.Angle_r = angle_r;
+
+        auto [force_l,torque_l] = wheel_leg.left_leg.getTorque();
+        auto [force_r,torque_r] = wheel_leg.right_leg.getTorque();
+        debug_data.F_l = force_l * cos(wheel_leg.theta) - torque_l * sin(wheel_leg.theta) / wheel_leg.left_leg.
+                         getPosition().d;
+        debug_data.F_r = force_r * cos(wheel_leg.theta) - torque_r * sin(wheel_leg.theta) / wheel_leg.right_leg.
+                         getPosition().d;
 
         if (HAL_UART_GetState(&huart10) == HAL_UART_STATE_READY) {
             HAL_UART_Transmit_DMA(&huart10, reinterpret_cast<const uint8_t *>(&debug_data), sizeof(debug_data));

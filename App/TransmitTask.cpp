@@ -26,18 +26,31 @@ void StartTransmitTask(void *argument) {
         } else if (wheel_leg.status == WheelLeg::SHUTDOWN) {
             wheel_leg.set_status(WheelLeg::STAND_UP);
         }
-        wheel_leg.ctrl(et08a.ly / 400.0f, -et08a.rx / 150.0f,
-                       et08a.ld / 400.0f + 0.5f, et08a.rd / 200.0f / 10.0f);
+
+        static float speed = et08a.ly / 400.0f;
+        static float yaw_speed = -et08a.rx / 150.0f;
+        static float leg_length = et08a.ld / 400.0f + 0.5f;
+        static float pitch_angle = et08a.rd / 200.0f / 5.0f;
+
+        speed = et08a.ly / 400.0f;
+        yaw_speed = -et08a.rx / 150.0f;
+        leg_length = 0.9f * leg_length + 0.1f * (et08a.ld / 400.0f + 0.5f);
+        pitch_angle = 0.9f * pitch_angle + 0.1f * (et08a.rd / 200.0f / 5.0f);
+
+        wheel_leg.ctrl(speed, yaw_speed, leg_length, pitch_angle);
     }
 }
 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
     if (huart->Instance == huart5.Instance) {
-        if (Size == 25) et08a.decode(UART5_RxBuffer);
-        static BaseType_t xHigherPriorityTaskWoken;
-        vTaskNotifyGiveFromISR(static_cast<TaskHandle_t>(TransmitTaskHandle), &xHigherPriorityTaskWoken);
-        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+        if (Size == 25) {
+            et08a.decode(UART5_RxBuffer);
+            static BaseType_t xHigherPriorityTaskWoken;
+            vTaskNotifyGiveFromISR(static_cast<TaskHandle_t>(TransmitTaskHandle), &xHigherPriorityTaskWoken);
+            portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+        }
         HAL_UARTEx_ReceiveToIdle_DMA(&huart5, UART5_RxBuffer, sizeof(UART5_RxBuffer));
+        __HAL_DMA_DISABLE_IT(huart5.hdmarx, DMA_IT_HT); // 关闭DMA半传输中断
     }
 }
 
