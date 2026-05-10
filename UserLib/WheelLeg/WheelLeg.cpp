@@ -12,7 +12,9 @@ static float wrap(float value, const float min = -std::numbers::pi_v<float>,
 }
 
 void Leg::enable() const {
+    LegMotor1.clear_error();
     LegMotor1.enable();
+    LegMotor2.clear_error();
     LegMotor2.enable();
 }
 
@@ -21,19 +23,31 @@ void Leg::disable() const {
     LegMotor2.disable();
 }
 
+dqDomain Leg::DM_angle_fix(float leg_angle_1, float leg_angle_2) {
+    if (abs(wrap(leg_angle_1 - leg_angle_2, -std::numbers::pi_v<float> * 2, std::numbers::pi_v<float> * 2))
+        > std::numbers::pi_v<float>) {
+        // 说明两个关节差了2pi
+        leg_angle_1 = wrap(leg_angle_1 + 2 * std::numbers::pi_v<float>, -std::numbers::pi_v<float> * 2,
+                           std::numbers::pi_v<float> * 2);
+    }
+    return {leg_angle_1, leg_angle_2};
+}
+
 dqDomain Leg::getPosition() const {
-    float theta = (LegMotor2.angle - LegMotor1.angle) / 2 + offset_angle;
+    auto [leg_angle_1,leg_angle_2] = DM_angle_fix(LegMotor1.angle, LegMotor2.angle);
+    const float theta = (leg_angle_2 - leg_angle_1) / 2 + offset_angle;
     const float sin_theta = sin(theta);
     const float cos_theta = cos(theta);
     const float leg_length = LEG_LENGTH_1 * cos_theta +
                              sqrt(LEG_LENGTH_2 * LEG_LENGTH_2 - LEG_LENGTH_1 * LEG_LENGTH_1 * sin_theta * sin_theta);
     return {
-        leg_length, wrap((LegMotor1.angle + LegMotor2.angle) / 2)
+        leg_length, wrap((leg_angle_1 + leg_angle_2) / 2)
     };
 }
 
 dqDomain Leg::getSpeed() const {
-    float theta = (LegMotor2.angle - LegMotor1.angle) / 2 + offset_angle;
+    auto [leg_angle_1,leg_angle_2] = DM_angle_fix(LegMotor1.angle, LegMotor2.angle);
+    const float theta = (leg_angle_2 - leg_angle_1) / 2 + offset_angle;
     const float sin_theta = sin(theta);
     const float cos_theta = cos(theta);
     const float leg_speed = (LegMotor2.speed - LegMotor1.speed) / 2 * -sin_theta *
@@ -43,7 +57,8 @@ dqDomain Leg::getSpeed() const {
 }
 
 dqDomain Leg::getTorque() const {
-    float theta = (LegMotor2.angle - LegMotor1.angle) / 2 + offset_angle;
+    auto [leg_angle_1,leg_angle_2] = DM_angle_fix(LegMotor1.angle, LegMotor2.angle);
+    float theta = (leg_angle_2 - leg_angle_1) / 2 + offset_angle;
     const float leg_speed = (LegMotor1.torque - LegMotor2.torque) / LEG_LENGTH_1 * sin(theta);
     return {leg_speed, LegMotor1.torque + LegMotor2.torque};
 }
@@ -57,6 +72,7 @@ void Leg::setTorque(const dqDomain torque) const {
 
 void Leg::setPosition(dqDomain position, const dqDomain torque) {
     auto [length,angle] = getPosition();
+    auto [speed,omega] = getSpeed();
     PID_length.SetTarget(std::clamp(position.d, min_leg_length, max_leg_length));
     position.q = wrap(position.q);
     if (position.q - angle > std::numbers::pi_v<float>)

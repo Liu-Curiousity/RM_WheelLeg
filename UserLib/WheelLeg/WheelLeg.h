@@ -76,6 +76,8 @@ private:
 
     PID PID_length; // 腿部长度PID
     PID PID_angle;  // 腿部摆角PID
+
+    static dqDomain DM_angle_fix(float leg_angle_1, float leg_angle_2);
 };
 
 class WheelLeg {
