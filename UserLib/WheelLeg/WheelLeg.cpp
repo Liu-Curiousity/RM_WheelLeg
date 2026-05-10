@@ -22,8 +22,7 @@ void Leg::disable() const {
 }
 
 dqDomain Leg::getPosition() const {
-    float theta = (LegMotor2.angle - LegMotor1.angle) / 2;
-    theta += 0.75f; // 腿伸直后(电机0rad),两大臂夹角,单位rad
+    float theta = (LegMotor2.angle - LegMotor1.angle) / 2 + offset_angle;
     const float sin_theta = sin(theta);
     const float cos_theta = cos(theta);
     const float leg_length = LEG_LENGTH_1 * cos_theta +
@@ -34,8 +33,7 @@ dqDomain Leg::getPosition() const {
 }
 
 dqDomain Leg::getSpeed() const {
-    float theta = (LegMotor2.angle - LegMotor1.angle) / 2;
-    theta += 0.75f; // 腿伸直后(电机0rad),两大臂夹角,单位rad
+    float theta = (LegMotor2.angle - LegMotor1.angle) / 2 + offset_angle;
     const float sin_theta = sin(theta);
     const float cos_theta = cos(theta);
     const float leg_speed = (LegMotor2.speed - LegMotor1.speed) / 2 * -sin_theta *
@@ -45,15 +43,13 @@ dqDomain Leg::getSpeed() const {
 }
 
 dqDomain Leg::getTorque() const {
-    float theta = (LegMotor2.angle - LegMotor1.angle) / 2;
-    theta += 0.75f; // 腿伸直后(电机0rad),两大臂夹角,单位rad
+    float theta = (LegMotor2.angle - LegMotor1.angle) / 2 + offset_angle;
     const float leg_speed = (LegMotor1.torque - LegMotor2.torque) / LEG_LENGTH_1 * sin(theta);
     return {leg_speed, LegMotor1.torque + LegMotor2.torque};
 }
 
 void Leg::setTorque(const dqDomain torque) const {
-    float theta = (LegMotor1.angle - LegMotor2.angle) / 2;
-    theta += 0.75f; // 腿伸直后(电机0rad),两大臂夹角,单位rad
+    float theta = (LegMotor1.angle - LegMotor2.angle) / 2 + offset_angle;
     const float _torque = torque.d / 2 / sin(theta) * LEG_LENGTH_1;
     LegMotor1.mit_ctrl(0, 0, 0, 0, torque.q / 2 + _torque);
     LegMotor2.mit_ctrl(0, 0, 0, 0, torque.q / 2 - _torque);
@@ -78,17 +74,25 @@ void Leg::setPosition(dqDomain position, const dqDomain torque) {
 
 void WheelLeg::enable() {
     left_leg.enable();
+    delay(10);
     right_leg.enable();
+    delay(10);
     left_wheel.enable();
+    delay(10);
     right_wheel.enable();
+    delay(10);
     enabled = true;
 }
 
 void WheelLeg::disable() {
     left_leg.disable();
+    delay(10);
     right_leg.disable();
+    delay(10);
     left_wheel.disable();
+    delay(10);
     right_wheel.disable();
+    delay(10);
     enabled = false;
 }
 
