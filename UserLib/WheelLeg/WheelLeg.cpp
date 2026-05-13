@@ -64,7 +64,8 @@ dqDomain Leg::getTorque() const {
 }
 
 void Leg::setTorque(const dqDomain torque) const {
-    float theta = (LegMotor1.angle - LegMotor2.angle) / 2 + offset_angle;
+    auto [leg_angle_1,leg_angle_2] = DM_angle_fix(LegMotor1.angle, LegMotor2.angle);
+    float theta = (leg_angle_2 - leg_angle_1) / 2 + offset_angle;
     const float _torque = torque.d / 2 / sin(theta) * LEG_LENGTH_1;
     LegMotor1.mit_ctrl(0, 0, 0, 0, torque.q / 2 + _torque);
     LegMotor2.mit_ctrl(0, 0, 0, 0, torque.q / 2 - _torque);
@@ -83,8 +84,8 @@ void Leg::setPosition(dqDomain position, const dqDomain torque) {
         PID_angle.SetTarget(position.q);
     setTorque({
         // TODO: PID的微分项,应从角度差分改成读电机转速做反馈。实测单环效果变好，但整体效果变差
-        torque.d + PID_length.calc(length),
-        torque.q + PID_angle.calc(angle)
+        torque.d + PID_length.calc(length, speed),
+        torque.q + PID_angle.calc(angle, omega) / max_leg_length * length
     });
 }
 
@@ -153,15 +154,16 @@ PID yaw_pid{
 PID pitch_pid{
     PID::PID_type::position_type,
     1.0f, 50.0f, 0.008f, 1 / ctrl_frequency,
-    20, -20,
-    std::numbers::pi_v<float> / 4, -std::numbers::pi_v<float> / 4
+    0.02, -0.02,
+    std::numbers::pi_v<float> / 6, -std::numbers::pi_v<float> / 5
 };
 
 PID roll_pid{
     PID::PID_type::position_type,
-    0.25f, 0.5f, 0.0f, 1 / ctrl_frequency,
-    20, -20,
-    0.1f, -0.1f
+    0.8f, 0.2f, 0.0f, 1 / ctrl_frequency,
+    0.32f, -0.32f,
+    Leg::max_leg_length - Leg::min_leg_length,
+    Leg::min_leg_length - Leg::max_leg_length
 };
 
 static enum StandUpPhase {
@@ -226,6 +228,16 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
         else return false;
     };
 
+    // 判断上台阶
+    static uint8_t count_ = 0;
+    if (status == STANDING && left_leg.getPosition().q > 0.55f && right_leg.getPosition().q > 0.55f) {
+        count_++;
+        if (count_ > 10) {
+            set_status(UP_STEP);
+            count_ = 0;
+        }
+    } else count_ = 0;
+
     // 判断是否离地
     static uint8_t count = 0;
     if (status == STANDING && is_leg_floating(left_leg) && is_leg_floating(right_leg)) {
@@ -241,16 +253,6 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
             count = 0;
         }
     } else count = 0;
-
-    // 判断上台阶
-    static uint8_t count_ = 0;
-    if (status == STANDING && left_leg.getPosition().q > 0.55f && right_leg.getPosition().q > 0.55f) {
-        count_++;
-        if (count_ > 10) {
-            set_status(UP_STEP);
-            count_ = 0;
-        }
-    } else count_ = 0;
 
     switch (status) {
         case DISABLE:
