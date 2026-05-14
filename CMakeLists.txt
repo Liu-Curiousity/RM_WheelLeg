@@ -47,6 +47,7 @@ add_subdirectory(UserLib/DM_Motor)
 add_subdirectory(UserLib/GM3508)
 add_subdirectory(UserLib/WheelLeg)
 add_subdirectory(UserLib/ET08A)
+add_subdirectory(UserLib/Kalman)
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -84,4 +85,5 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         gm3508
         wheelleg
         ET08A
+        kalman
 )

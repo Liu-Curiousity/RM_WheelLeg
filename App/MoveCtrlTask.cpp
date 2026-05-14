@@ -13,7 +13,7 @@ DM_Motor LegMotors[4]{
 };
 
 GM3508 WheelMotors[2]{
-    GM3508(&hfdcan2, 0x3),
+    GM3508(&hfdcan2, 0x1),
     GM3508(&hfdcan2, 0x4)
 };
 

@@ -32,7 +32,7 @@ public:
 
     static constexpr float LEG_LENGTH_1 = 0.195f;   // 上腿长度(m)
     static constexpr float LEG_LENGTH_2 = 0.225f;   // 下腿长度(m)
-    constexpr static float min_leg_length = 0.200f; // 最短腿长, 关节到轮毂中心
+    constexpr static float min_leg_length = 0.220f; // 最短腿长, 关节到轮毂中心
     constexpr static float max_leg_length = 0.360f; // 最长腿长, 关节到轮毂中心
     constexpr static float offset_angle = 0.68f;    // 腿伸直后(电机0rad),两大臂夹角的一半,单位rad
 

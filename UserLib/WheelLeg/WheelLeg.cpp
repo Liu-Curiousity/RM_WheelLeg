@@ -3,7 +3,9 @@
 //
 
 #include "WheelLeg.h"
-#include "sys_public.h"
+
+#include "cmsis_os2.h"
+// #include "sys_public.h"
 
 static float wrap(float value, const float min = -std::numbers::pi_v<float>,
                   const float max = std::numbers::pi_v<float>) {
@@ -91,27 +93,33 @@ void Leg::setPosition(dqDomain position, const dqDomain torque) {
 
 void WheelLeg::enable() {
     left_leg.enable();
-    delay(10);
+    osDelay(10);
     right_leg.enable();
-    delay(10);
+    osDelay(10);
     left_wheel.enable();
-    delay(10);
+    osDelay(10);
     right_wheel.enable();
-    delay(10);
+    osDelay(10);
     enabled = true;
 }
 
 void WheelLeg::disable() {
     left_leg.disable();
-    delay(10);
+    osDelay(10);
     right_leg.disable();
-    delay(10);
+    osDelay(10);
     left_wheel.disable();
-    delay(10);
+    osDelay(10);
     right_wheel.disable();
-    delay(10);
+    osDelay(10);
     enabled = false;
 }
+
+#include "BMI088.h"
+extern BMI088 bmi088;
+
+#include "Kalman.h"
+Kalman kalman_speed{0.001f, 1.0f, 0.001f, 0.01f}; // 速度卡尔曼滤波器, 参数根据实际情况调整
 
 void WheelLeg::update_attitude() {
     /** 1.更新theta **/
@@ -136,7 +144,10 @@ void WheelLeg::update_attitude() {
         this->omega = omega;                                               // unit: rad/s, 角速度
 
     /** 4.更新speed和displacement **/
-    speed = (right_wheel.speed - left_wheel.speed) / 2 / 15.8f * 0.0575f;            // 15.8为减速比,0.0575为轮子半径, unit: m/s
+    // 卡尔曼滤波后的速度, 15.8为减速比,0.0575为轮子半径, unit: m/s
+    speed = kalman_speed.calc((right_wheel.speed - left_wheel.speed) / 2 / 15.8f * 0.0575f,
+                              bmi088.accel[1] * cos(pitch) + bmi088.accel[2] * sin(pitch)
+                              + this->omega_yaw * this->omega_yaw * 0.2f);
     displacement = std::clamp(displacement + speed / ctrl_frequency, -0.04f, 0.04f); // 底盘位移, 前方为正, unit: m
 }
 
