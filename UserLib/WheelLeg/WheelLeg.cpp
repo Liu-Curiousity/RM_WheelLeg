@@ -75,7 +75,7 @@ void Leg::setTorque(const dqDomain torque) const {
 
 void Leg::setPosition(dqDomain position, const dqDomain torque) {
     auto [length,angle] = getPosition();
-    auto [speed,omega] = getSpeed();
+    auto [speed,omega] = getSpeed(); // warning:过零时omega会突变
     PID_length.SetTarget(std::clamp(position.d, min_leg_length, max_leg_length));
     position.q = wrap(position.q);
     if (position.q - angle > std::numbers::pi_v<float>)
@@ -317,46 +317,70 @@ void WheelLeg::ctrl_isr_stand_up() {
     constexpr float LEG_EXTEND_SPEED = 0.0003f;                                    // 伸腿速度,单位m/Hz,即1kHz下0.3m/s
     constexpr float LEG_RETRACT_SPEED = 0.0007f;                                   // 伸腿速度,单位m/Hz,即1kHz下0.7m/s
     constexpr float LEG_ADJUST_ANGLE_SPEED = 2 * std::numbers::pi_v<float> / 3000; // 调整角度速度,单位rad/Hz,即1kHz下20rpm
+    constexpr float LEG_ADJUST_ANGLE = 1.4f;                                       // 自起角度
     constexpr float LEG_STAND_ANGLE = 0.4f;                                        // 自起角度
 
     // 500Hz频率控制
     static float length_l, angle_l;
     static float length_r, angle_r;
     static float leg_speed_l, leg_speed_r;
+    static bool upside_down; // false: 自起, true: 翻到自起
     static uint16_t count = 0;
+
+    auto adjust_leg = [](float& current, const float target, const float speed) {
+        if ((speed > 0 && current < target) || (speed < 0 && current > target)) {
+            current += speed;
+            return false;
+        }
+        return true;
+    };
 
     if (stand_up_phase == INIT) {
         length_l = left_leg.getPosition().d;
         angle_l = left_leg.getPosition().q;
         length_r = right_leg.getPosition().d;
         angle_r = right_leg.getPosition().q;
+        upside_down = abs(pitch) > std::numbers::pi_v<float> / 2;
         count = 0;
         stand_up_phase = EXTEND_LEG;
     } else if (stand_up_phase == EXTEND_LEG) {
-        if (length_l < Leg::max_leg_length) length_l += LEG_EXTEND_SPEED;
-        if (length_r < Leg::max_leg_length) length_r += LEG_EXTEND_SPEED;
-        if (length_l >= Leg::max_leg_length && length_r >= Leg::max_leg_length) {
-            if (angle_l < 0) angle_l += 2 * std::numbers::pi_v<float>;
-            if (angle_r < 0) angle_r += 2 * std::numbers::pi_v<float>;
-            const float move_time = std::max(angle_l, angle_r) / LEG_ADJUST_ANGLE_SPEED; // 单位ms
-            leg_speed_l = angle_l / move_time;
-            leg_speed_r = angle_r / move_time;
+        bool flag_l, flag_r;
+        if (upside_down) {
+            flag_l = adjust_leg(length_l, Leg::max_leg_length, LEG_EXTEND_SPEED);
+            flag_r = adjust_leg(length_r, Leg::max_leg_length, LEG_EXTEND_SPEED);
+        } else {
+            flag_l = adjust_leg(length_l, Leg::min_leg_length, -LEG_EXTEND_SPEED);
+            flag_r = adjust_leg(length_r, Leg::min_leg_length, -LEG_EXTEND_SPEED);
+        }
+        if (flag_l && flag_r) {
+            if (upside_down) {
+                angle_l += 2 * std::numbers::pi_v<float>;
+                angle_r += 2 * std::numbers::pi_v<float>;
+            } else {
+                if (angle_l < 0) angle_l += 2 * std::numbers::pi_v<float>;
+                if (angle_r < 0) angle_r += 2 * std::numbers::pi_v<float>;
+            }
+            const auto distance_l = wrap(angle_l - LEG_ADJUST_ANGLE, 0, 2 * std::numbers::pi_v<float>);
+            const auto distance_r = wrap(angle_r - LEG_ADJUST_ANGLE, 0, 2 * std::numbers::pi_v<float>);
+            float move_time = std::max(distance_l, distance_r) / LEG_ADJUST_ANGLE_SPEED; // 单位ms
+            if (!upside_down) move_time /= 2;
+            leg_speed_l = distance_l / move_time;
+            leg_speed_r = distance_r / move_time;
             stand_up_phase = ADJUST_ANGLE;
         }
     } else if (stand_up_phase == ADJUST_ANGLE) {
-        if (angle_l < LEG_STAND_ANGLE - 0.05f || angle_l > LEG_STAND_ANGLE)
-            angle_l = wrap(angle_l - leg_speed_l);
-        if (angle_r < LEG_STAND_ANGLE - 0.05f || angle_r > LEG_STAND_ANGLE)
-            angle_r = wrap(angle_r - leg_speed_r);
-        if (angle_l >= LEG_STAND_ANGLE - 0.05f && angle_l <= LEG_STAND_ANGLE &&
-            angle_r >= LEG_STAND_ANGLE - 0.05f && angle_r <= LEG_STAND_ANGLE) {
+        const auto flag_l = adjust_leg(angle_l, LEG_ADJUST_ANGLE, -leg_speed_l);
+        const auto flag_r = adjust_leg(angle_r, LEG_ADJUST_ANGLE, -leg_speed_r);
+        if (flag_l && flag_r) {
             stand_up_phase = RETRACT_LEG;
         }
     } else if (stand_up_phase == RETRACT_LEG) {
-        if (length_l > Leg::min_leg_length) length_l -= LEG_RETRACT_SPEED;
-        if (length_r > Leg::min_leg_length) length_r -= LEG_RETRACT_SPEED;
-        if (length_l <= Leg::min_leg_length && length_r <= Leg::min_leg_length) { count++; } else { count = 0; }
-        if (count == 50) {
+        auto flag_angle_l = adjust_leg(angle_l, LEG_STAND_ANGLE, -LEG_ADJUST_ANGLE_SPEED);
+        auto flag_angle_r = adjust_leg(angle_r, LEG_STAND_ANGLE, -LEG_ADJUST_ANGLE_SPEED);
+        auto flag_length_l = adjust_leg(length_l, Leg::min_leg_length, -LEG_RETRACT_SPEED);
+        auto flag_length_r = adjust_leg(length_r, Leg::min_leg_length, -LEG_RETRACT_SPEED);
+        if (flag_length_l && flag_length_r && flag_angle_l && flag_angle_r) { count++; } else { count = 0; }
+        if (count == 20) {
             stand_up_phase = STAND;
             displacement = 0;  // 站立时重置位移, 避免离地时过度补偿
             pitch_pid.reset(); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
