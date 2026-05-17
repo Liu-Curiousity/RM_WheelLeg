@@ -6,6 +6,8 @@
 #include "usart.h"
 #include "WheelLeg.h"
 
+#include "BMI088.h"
+extern BMI088 bmi088;
 extern ET08A et08a;
 extern WheelLeg wheel_leg;
 extern DM_Motor LegMotors[4];

@@ -171,8 +171,8 @@ PID pitch_pid{
 
 PID roll_pid{
     PID::PID_type::position_type,
-    0.8f, 0.2f, 0.0f, 1 / ctrl_frequency,
-    0.32f, -0.32f,
+    0.9f, 0.1f, 0.0f, 1 / ctrl_frequency,
+    0.16f, -0.16f,
     Leg::max_leg_length - Leg::min_leg_length,
     Leg::min_leg_length - Leg::max_leg_length
 };
@@ -389,7 +389,7 @@ void WheelLeg::ctrl_isr_stand_up() {
     } else if (stand_up_phase == STAND) {
         const float balance_angle = balance_angle_l + (target_leg_length - Leg::min_leg_length) /
                                     (Leg::max_leg_length - Leg::min_leg_length) * (balance_angle_h - balance_angle_l);
-        if (std::abs(theta - balance_angle) < 0.1f && std::abs(omega) < 0.55f && std::abs(speed) < 0.4f) {
+        if (std::abs(theta - balance_angle) < 0.12f && std::abs(omega) < 0.55f && std::abs(speed) < 0.4f) {
             count++;
         } else {
             count = 0;
@@ -482,20 +482,28 @@ void WheelLeg::ctrl_isr_floating() {
 void WheelLeg::ctrl_isr_up_step() {
     static uint32_t count = 0;
     static float length = 0, angle = 0;
+    constexpr uint16_t total_tick = 1000;
+
+    left_wheel.setTorque(PID_wheel_speed_l.calc(left_wheel.speed));
+    right_wheel.setTorque(PID_wheel_speed_r.calc(right_wheel.speed));
+    GM3508::send_message();
+
     count++;
     // TODO: 还有优化空间
-    if (count < 50) {
+    if (count < total_tick / 10) {
         length = Leg::max_leg_length;
-        angle = 0.6f + count * 0.01f; // 0.6->1.1
-    } else if (count < 100) {
-        length = Leg::max_leg_length - (Leg::max_leg_length - Leg::min_leg_length) * (count - 50) / 50.0f;
-        angle = 1.1f - 0.014f * (count - 50); // 1.1->0.4
-    } else if (count < 105) {
+        angle = 0.6f + 0.8f * count / (total_tick / 10); // 0.6->1.4
+    } else if (count < total_tick / 2) {
+        length = Leg::max_leg_length - (Leg::max_leg_length - Leg::min_leg_length) *
+                 (count - total_tick / 10) / (4 * total_tick / 10);
+        angle = 1.4f - 1.0f * (count - total_tick / 10) / (4 * total_tick / 10); // 1.4->0.4 // 0.9刚好触地
+    } else if (count < total_tick / 2 + 5) {
         displacement = 0;  // 站立时重置位移, 避免离地时过度补偿
         pitch_pid.reset(); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿
         roll_pid.reset();  // 同上
-    } else if (count < 200) {
+    } else if (count < total_tick) {
         target_pitch_angle = pitch; // 即禁用pitch稳定
+        target_leg_length = Leg::min_leg_length;
         ctrl_isr_standing();
         return;
     } else {

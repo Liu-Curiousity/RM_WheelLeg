@@ -23,7 +23,7 @@ WheelLeg wheel_leg(ctrl_frequency,
                    Leg(LegMotors[3], LegMotors[0],
                        PID{
                            PID::PID_type::position_type,
-                           2000.0f, 0.0f, 76.0f, 2 / ctrl_frequency,
+                           2900.0f, 0.0f, 70.0f, 2 / ctrl_frequency,
                            0.05f, -0.05f,
                            130.0f, -130.0f
                        },
@@ -36,7 +36,7 @@ WheelLeg wheel_leg(ctrl_frequency,
                    Leg(LegMotors[2], LegMotors[1],
                        PID{
                            PID::PID_type::position_type,
-                           2000.0f, 0.0f, 76.0f, 2 / ctrl_frequency,
+                           2900.0f, 0.0f, 70.0f, 2 / ctrl_frequency,
                            0.05f, -0.05f,
                            130.0f, -130.0f
                        },
