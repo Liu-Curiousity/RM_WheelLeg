@@ -15,14 +15,20 @@ static float wrap(float value, const float min = -std::numbers::pi_v<float>,
 
 void Leg::enable() const {
     LegMotor1.clear_error();
+    osDelay(1);
     LegMotor1.enable();
+    osDelay(1);
     LegMotor2.clear_error();
+    osDelay(1);
     LegMotor2.enable();
+    osDelay(1);
 }
 
 void Leg::disable() const {
     LegMotor1.disable();
+    osDelay(1);
     LegMotor2.disable();
+    osDelay(1);
 }
 
 dqDomain Leg::DM_angle_fix(float leg_angle_1, float leg_angle_2) {

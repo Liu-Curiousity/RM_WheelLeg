@@ -65,6 +65,8 @@ void UART5_IRQHandler(void);
 void TIM6_DAC_IRQHandler(void);
 void FDCAN_CAL_IRQHandler(void);
 void USART10_IRQHandler(void);
+void FDCAN3_IT0_IRQHandler(void);
+void FDCAN3_IT1_IRQHandler(void);
 /* USER CODE BEGIN EFP */
 
 /* USER CODE END EFP */

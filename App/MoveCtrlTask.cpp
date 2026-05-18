@@ -51,7 +51,7 @@ WheelLeg wheel_leg(ctrl_frequency,
                        0.003f, 0.0f, 0.0f, 1 / ctrl_frequency
                    });
 
-void FDCAN_Init();
+static void FDCAN_Init();
 
 void StartMoveCtrlTask(void *argument) {
     FDCAN_Init();
@@ -94,13 +94,13 @@ void FDCAN_Init() {
     sFilterConfig.IdType = FDCAN_STANDARD_ID;
     sFilterConfig.FilterIndex = 1;
     sFilterConfig.FilterType = FDCAN_FILTER_RANGE;
-    sFilterConfig.FilterConfig = FDCAN_FILTER_TO_RXFIFO1;
+    sFilterConfig.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
     sFilterConfig.FilterID1 = 0x00000000;
     sFilterConfig.FilterID2 = 0x000007FF;
     if (HAL_FDCAN_ConfigFilter(&hfdcan2, &sFilterConfig) != HAL_OK) {
         Error_Handler();
     }
-    if (HAL_FDCAN_ActivateNotification(&hfdcan2, FDCAN_IT_RX_FIFO1_NEW_MESSAGE, 1) != HAL_OK) {
+    if (HAL_FDCAN_ActivateNotification(&hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 1) != HAL_OK) {
         Error_Handler();
     }
     if (HAL_FDCAN_ConfigGlobalFilter(&hfdcan2, FDCAN_REJECT, FDCAN_REJECT, FDCAN_FILTER_REMOTE, FDCAN_FILTER_REMOTE) !=
@@ -129,19 +129,6 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
                     LegMotors[3].update(rx_data);
                 }
             }
-        }
-    }
-}
-
-void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs) {
-    // 如果是新消息中断,则处理消息
-    if (RxFifo1ITs & FDCAN_IT_RX_FIFO1_NEW_MESSAGE) {
-        static FDCAN_RxHeaderTypeDef RxHeader;
-        /*如果FIFO中有数据*/
-        if (HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO1)) {
-            /*读取数据*/
-            uint8_t rx_data[8];
-            HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO1, &RxHeader, rx_data);
             if (hfdcan == &hfdcan2) {
                 if (RxHeader.Identifier == 0x200 + WheelMotors[0].id) {
                     WheelMotors[0].update(rx_data);
