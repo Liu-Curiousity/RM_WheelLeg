@@ -129,8 +129,8 @@ public:
     // 配置参数
     const uint16_t ctrl_frequency;         // 控制频率, 单位Hz
     constexpr static float weight = 22.0f; // 整车质量, 单位kg
-    float balance_angle_h = 0.0f;         // 腿最长时的平衡角, 单位rad
-    float balance_angle_l = 0.05f;         // 腿最短时的平衡角, 单位rad
+    float balance_angle_h = 0.03f;         // 腿最长时的平衡角, 单位rad
+    float balance_angle_l = 0.08f;         // 腿最短时的平衡角, 单位rad
     float K[4]{1.0f, 0.24f, 2.4f, 0.26f};  // LQR控制器增益, 可以根据实际情况调整
 
     void set_status(Status status);
@@ -139,10 +139,12 @@ public:
      * @brief 控制轮腿系统
      * @param target_speed 目标速度，单位m/s
      * @param target_yaw_speed 目标yaw速度，单位rad/s
+     * @param gimbal_yaw_angle 云台yaw角度，单位rad
      * @param target_leg_length 目标腿长，范围0~1
      * @param target_pitch_angle 目标pitch角度(受到腿长约束)，单位rad
      */
-    void ctrl(float target_speed, float target_yaw_speed, float target_leg_length, float target_pitch_angle);
+    void ctrl(float target_speed, float target_yaw_speed, float gimbal_yaw_angle,
+              float target_leg_length, float target_pitch_angle);
 
     /**
      * @brief 控制轮腿系统,在定时器中断中调用
@@ -157,6 +159,7 @@ private:
     float target_yaw_speed{};   // 目标yaw速度, 单位rad/s
     float target_leg_length{};  // 目标腿长,单位m, 关节到轮毂中心
     float target_pitch_angle{}; // 目标pitch角度, 单位rad
+    float gimbal_yaw_angle{};   // 云台yaw角度, 单位rad
 
     Leg left_leg, right_leg;
     GM3508 &left_wheel, &right_wheel;

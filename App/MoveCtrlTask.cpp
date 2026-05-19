@@ -48,7 +48,7 @@ WheelLeg wheel_leg(ctrl_frequency,
                        }),
                    PID{
                        PID::PID_type::position_type,
-                       0.003f, 0.0f, 0.0f, 1 / ctrl_frequency
+                       0.002f, 0.0f, 0.0f, 1 / ctrl_frequency
                    });
 
 static void FDCAN_Init();

@@ -48,6 +48,7 @@ add_subdirectory(UserLib/GM3508)
 add_subdirectory(UserLib/WheelLeg)
 add_subdirectory(UserLib/ET08A)
 add_subdirectory(UserLib/Kalman)
+add_subdirectory(UserLib/Referee)
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -61,6 +62,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
         App/TransmitTask.cpp
         App/IMU_Task.cpp
         App/MoveCtrlTask.cpp
+        App/UITask.cpp
 )
 
 # Add include paths
@@ -86,4 +88,5 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         wheelleg
         ET08A
         kalman
+        referee
 )

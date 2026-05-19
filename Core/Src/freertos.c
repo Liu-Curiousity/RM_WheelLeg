@@ -68,12 +68,19 @@ const osThreadAttr_t MoveCtrlTask_attributes = {
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityHigh,
 };
-/* Definitions for TransmitTask */
-osThreadId_t TransmitTaskHandle;
-const osThreadAttr_t TransmitTask_attributes = {
-  .name = "TransmitTask",
+/* Definitions for CommunicateTask */
+osThreadId_t CommunicateTaskHandle;
+const osThreadAttr_t CommunicateTask_attributes = {
+  .name = "CommunicateTask",
   .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityAboveNormal,
+};
+/* Definitions for UITask */
+osThreadId_t UITaskHandle;
+const osThreadAttr_t UITask_attributes = {
+  .name = "UITask",
+  .stack_size = 512 * 4,
+  .priority = (osPriority_t) osPriorityNormal,
 };
 
 /* Private function prototypes -----------------------------------------------*/
@@ -84,7 +91,8 @@ const osThreadAttr_t TransmitTask_attributes = {
 void StartDebugTask(void *argument);
 void StartInsTask(void *argument);
 extern void StartMoveCtrlTask(void *argument);
-extern void StartTransmitTask(void *argument);
+extern void StartCommunicateTask(void *argument);
+extern void StartUITask(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -124,8 +132,11 @@ void MX_FREERTOS_Init(void) {
   /* creation of MoveCtrlTask */
   MoveCtrlTaskHandle = osThreadNew(StartMoveCtrlTask, NULL, &MoveCtrlTask_attributes);
 
-  /* creation of TransmitTask */
-  TransmitTaskHandle = osThreadNew(StartTransmitTask, NULL, &TransmitTask_attributes);
+  /* creation of CommunicateTask */
+  CommunicateTaskHandle = osThreadNew(StartCommunicateTask, NULL, &CommunicateTask_attributes);
+
+  /* creation of UITask */
+  UITaskHandle = osThreadNew(StartUITask, NULL, &UITask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */

@@ -168,6 +168,13 @@ PID yaw_pid{
     0.5f, -0.5f
 };
 
+PID yaw_angle_pid{
+    PID::PID_type::position_type,
+    -3.0f, 0, 0, 1 / ctrl_frequency,
+    0.05, -0.05,
+    6, -6
+};
+
 PID pitch_pid{
     PID::PID_type::position_type,
     1.0f, 50.0f, 0.008f, 1 / ctrl_frequency,
@@ -216,9 +223,11 @@ void WheelLeg::set_status(const Status status) {
     }
 }
 
-void WheelLeg::ctrl(float target_speed, float target_yaw_speed, float target_leg_length, float target_pitch_angle) {
+void WheelLeg::ctrl(float target_speed, float target_yaw_speed, float gimbal_yaw_angle,
+                    float target_leg_length, float target_pitch_angle) {
     this->target_speed = target_speed;
     this->target_yaw_speed = target_yaw_speed;
+    this->gimbal_yaw_angle = gimbal_yaw_angle;
     this->target_leg_length = Leg::min_leg_length + (Leg::max_leg_length - Leg::min_leg_length) * target_leg_length;
     // TODO: 与腿长关联
     this->target_pitch_angle = std::clamp(target_pitch_angle, -0.2f, 0.2f);
@@ -247,13 +256,25 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
 
     // 判断上台阶
     static uint8_t count_ = 0;
-    if (status == STANDING && left_leg.getPosition().q > 0.55f && right_leg.getPosition().q > 0.55f) {
+    if (status == STANDING &&
+        (left_leg.getPosition().d + right_leg.getPosition().d) / 2 >= Leg::max_leg_length - 0.04f &&
+        left_leg.getPosition().q > 0.55f && right_leg.getPosition().q > 0.55f) {
         count_++;
         if (count_ > 10) {
             set_status(UP_STEP);
             count_ = 0;
         }
     } else count_ = 0;
+
+    // 判断翻到
+    static uint8_t count__ = 0;
+    if (status != STAND_UP && abs(theta) > std::numbers::pi_v<float> / 4) {
+        count__++;
+    }
+    if (count__ > 10) {
+        set_status(SHUTDOWN);
+        count__ = 0;
+    } else count__ = 0;
 
     // 判断是否离地
     static uint8_t count = 0;
@@ -369,7 +390,7 @@ void WheelLeg::ctrl_isr_stand_up() {
             const auto distance_l = wrap(angle_l - LEG_ADJUST_ANGLE, 0, 2 * std::numbers::pi_v<float>);
             const auto distance_r = wrap(angle_r - LEG_ADJUST_ANGLE, 0, 2 * std::numbers::pi_v<float>);
             float move_time = std::max(distance_l, distance_r) / LEG_ADJUST_ANGLE_SPEED; // 单位ms
-            if (!upside_down) move_time /= 2;
+            if (!upside_down) move_time /= 1.7f;
             leg_speed_l = distance_l / move_time;
             leg_speed_r = distance_r / move_time;
             stand_up_phase = ADJUST_ANGLE;
@@ -419,7 +440,7 @@ void WheelLeg::ctrl_isr_stand_up() {
 // 站立模式
 void WheelLeg::ctrl_isr_standing() {
     /** 1.轮子控制 **/
-    yaw_pid.SetTarget(target_yaw_speed);
+    yaw_pid.SetTarget(yaw_angle_pid.calc(gimbal_yaw_angle) + target_yaw_speed);
     float yaw_torque = yaw_pid.calc(omega_yaw);
 
     const float balance_angle = balance_angle_l + (target_leg_length - Leg::min_leg_length) /
@@ -432,25 +453,25 @@ void WheelLeg::ctrl_isr_standing() {
 
     /** 2.腿部控制 **/
     // 带重力补偿前馈的腿部位置控制
-    auto leg_control = [*this](Leg& leg, const float target_length, const float target_angle) {
+    auto leg_control = [*this](Leg& leg, const dqDomain target_position, const dqDomain torque_={0,0}) {
         constexpr float g = 9.8f;                   // 重力加速度, 单位m/s^2
-        constexpr float K_g = 0.8f;                 // 重力补偿系数, 0.8f是经验值, 可以根据实际情况调整
+        constexpr float K_g = 1.0f;                 // 重力补偿系数, 1.0f是经验值, 可以根据实际情况调整
         constexpr float F_g = K_g * weight * g / 2; // 每条腿分担的重力, 单位N
         auto [length,angle] = leg.getPosition();
         leg.setPosition(
-            {target_length, target_angle},
-            {F_g * cos(pitch + angle), -F_g * sin(pitch + angle) * length}
+            target_position,
+            {torque_.d + F_g * cos(pitch + angle), torque_.q - F_g * sin(pitch + angle) * length}
         );
     };
 
     pitch_pid.SetTarget(target_pitch_angle);
-    const float leg_angle_diff = roll_pid.calc(roll); // roll轴平衡
+    const float leg_length_diff = roll_pid.calc(roll); // roll轴平衡
     const float leg_angle = pitch_pid.calc(pitch);    // pitch轴平衡
 
     // 分成500Hz错峰控制
     static bool flag = true;
-    if (flag) leg_control(left_leg, target_leg_length - leg_angle_diff, -leg_angle);
-    else leg_control(right_leg, target_leg_length + leg_angle_diff, -leg_angle);
+    if (flag) leg_control(left_leg, {target_leg_length - leg_length_diff, -leg_angle});
+    else leg_control(right_leg, {target_leg_length + leg_length_diff, -leg_angle});
     flag = !flag;
 }
 

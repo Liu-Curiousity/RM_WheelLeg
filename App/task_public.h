@@ -25,12 +25,14 @@ extern "C" {
 void StartDebugTask(void *argument);
 void StartInsTask(void *argument);
 void StartMoveCtrlTask(void *argument);
-void StartTransmitTask(void *argument);
+void StartCommunicateTask(void *argument);
+void StartUITask(void *argument);
 
 extern osThreadId_t DebugTaskHandle;
 extern osThreadId_t InsTaskHandle;
 extern osThreadId_t MoveCtrlTaskHandle;
-extern osThreadId_t TransmitTaskHandle;
+extern osThreadId_t CommunicateTaskHandle;
+extern osThreadId_t UITaskHandle;
 /**======================================================================================**/
 
 #ifdef __cplusplus
