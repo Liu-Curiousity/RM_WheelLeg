@@ -440,11 +440,17 @@ void WheelLeg::ctrl_isr_stand_up() {
 // 站立模式
 void WheelLeg::ctrl_isr_standing() {
     /** 1.轮子控制 **/
-    yaw_pid.SetTarget(yaw_angle_pid.calc(gimbal_yaw_angle) + target_yaw_speed);
+    if (gyroscope_mode) {
+        yaw_pid.SetTarget(gyroscope_speed);
+    } else {
+        yaw_pid.SetTarget(yaw_angle_pid.calc(gimbal_yaw_angle) + target_yaw_speed);
+    }
     float yaw_torque = yaw_pid.calc(omega_yaw);
 
     const float balance_angle = balance_angle_l + (target_leg_length - Leg::min_leg_length) /
                                 (Leg::max_leg_length - Leg::min_leg_length) * (balance_angle_h - balance_angle_l);
+    // TODO: 移动方向需要补偿
+    float target_speed = gyroscope_mode ? this->target_speed * cos(gimbal_yaw_angle) : this->target_speed;
     const float torque =
         -(K[0] * displacement + K[1] * (speed - target_speed) + K[2] * (theta - balance_angle) + K[3] * omega);
     left_wheel.setTorque(torque + yaw_torque);
@@ -453,7 +459,7 @@ void WheelLeg::ctrl_isr_standing() {
 
     /** 2.腿部控制 **/
     // 带重力补偿前馈的腿部位置控制
-    auto leg_control = [*this](Leg& leg, const dqDomain target_position, const dqDomain torque_={0,0}) {
+    auto leg_control = [*this](Leg& leg, const dqDomain target_position, const dqDomain torque_ = {0, 0}) {
         constexpr float g = 9.8f;                   // 重力加速度, 单位m/s^2
         constexpr float K_g = 1.0f;                 // 重力补偿系数, 1.0f是经验值, 可以根据实际情况调整
         constexpr float F_g = K_g * weight * g / 2; // 每条腿分担的重力, 单位N
@@ -466,7 +472,7 @@ void WheelLeg::ctrl_isr_standing() {
 
     pitch_pid.SetTarget(target_pitch_angle);
     const float leg_length_diff = roll_pid.calc(roll); // roll轴平衡
-    const float leg_angle = pitch_pid.calc(pitch);    // pitch轴平衡
+    const float leg_angle = pitch_pid.calc(pitch);     // pitch轴平衡
 
     // 分成500Hz错峰控制
     static bool flag = true;
