@@ -8,6 +8,7 @@
 #include "sys_public.h"
 #include "usart.h"
 #include "WheelLeg.h"
+#include "SuperCap.h"
 
 bool ctrl_channel = false; // true:ETA08A, false:Gimbal
 
@@ -46,6 +47,7 @@ ET08A et08a{};
 extern WheelLeg wheel_leg;
 extern RefereeInstance_s *Referee;
 DM_Motor YawMotor(&hfdcan1, 0x19, DM_Motor::ctrl_mode::mit_mode, false, std::numbers::pi);
+SuperCap super_cap{&hfdcan3, 0xC2, 0xC1};
 static void FDCAN_Init();
 
 osThreadId_t TransmitTaskHandle;
@@ -178,6 +180,8 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
                                                &xHigherPriorityTaskWoken);
                         portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
                     }
+                } else if (RxHeader.Identifier == super_cap.MasterID) {
+                    super_cap.update(rx_data);
                 }
             }
         }
