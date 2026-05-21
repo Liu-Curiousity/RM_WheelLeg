@@ -67,8 +67,9 @@ public:
      * @brief 设置腿部位置
      * @param position d轴为腿部长度, q轴为腿部摆角,单位分别为 m 和 rad
      * @param torque d轴为法向力前馈, q轴为转矩,单位分别为 N和 N·m
+     * @param relu d轴单向pid
      */
-    void setPosition(dqDomain position, dqDomain torque = {0, 0});
+    void setPosition(dqDomain position, dqDomain torque = {0, 0}, bool relu = false);
 
 private:
     DM_Motor& LegMotor1;

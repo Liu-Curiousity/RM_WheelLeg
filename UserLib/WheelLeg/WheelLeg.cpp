@@ -14,14 +14,18 @@ static float wrap(float value, const float min = -std::numbers::pi_v<float>,
 }
 
 void Leg::enable() const {
-    LegMotor1.clear_error();
-    osDelay(1);
-    LegMotor1.enable();
-    osDelay(1);
-    LegMotor2.clear_error();
-    osDelay(1);
-    LegMotor2.enable();
-    osDelay(1);
+    while (LegMotor1.state != 1) {
+        LegMotor1.clear_error();
+        osDelay(1);
+        LegMotor1.enable();
+        osDelay(1);
+    }
+    while (LegMotor2.state != 1) {
+        LegMotor2.clear_error();
+        osDelay(1);
+        LegMotor2.enable();
+        osDelay(1);
+    }
 }
 
 void Leg::disable() const {
@@ -79,7 +83,7 @@ void Leg::setTorque(const dqDomain torque) const {
     LegMotor2.mit_ctrl(0, 0, 0, 0, torque.q / 2 - _torque);
 }
 
-void Leg::setPosition(dqDomain position, const dqDomain torque) {
+void Leg::setPosition(dqDomain position, const dqDomain torque, const bool relu) {
     auto [length,angle] = getPosition();
     auto [speed,omega] = getSpeed(); // warning:过零时omega会突变
     PID_length.SetTarget(std::clamp(position.d, min_leg_length, max_leg_length));
@@ -90,22 +94,22 @@ void Leg::setPosition(dqDomain position, const dqDomain torque) {
         PID_angle.SetTarget(position.q + 2 * std::numbers::pi_v<float>);
     else
         PID_angle.SetTarget(position.q);
+    const auto torque_d = PID_length.calc(length, speed);
     setTorque({
-        // TODO: PID的微分项,应从角度差分改成读电机转速做反馈。实测单环效果变好，但整体效果变差
-        torque.d + PID_length.calc(length, speed),
+        torque.d + (relu ? (torque_d > 0 ? torque_d : 0) : torque_d),
         torque.q + PID_angle.calc(angle, omega) / max_leg_length * length
     });
 }
 
 void WheelLeg::enable() {
     left_leg.enable();
-    osDelay(10);
+    osDelay(5);
     right_leg.enable();
-    osDelay(10);
+    osDelay(5);
     left_wheel.enable();
-    osDelay(10);
+    osDelay(5);
     right_wheel.enable();
-    osDelay(10);
+    osDelay(5);
     enabled = true;
 }
 
@@ -491,17 +495,21 @@ void WheelLeg::ctrl_isr_floating() {
     /** 2.腿部控制 **/
     // 带重力补偿前馈的腿部位置控制
     auto leg_control = [*this](Leg& leg, const float target_length) {
-        constexpr float g = 9.8f;                   // 重力加速度, 单位m/s^2
-        constexpr float K_g = 0.8f;                 // 重力补偿系数, 0.8f是经验值, 可以根据实际情况调整
-        constexpr float F_g = K_g * weight * g / 2; // 每条腿分担的重力, 单位N
+        constexpr float g = 9.8f;   // 重力加速度, 单位m/s^2
+        constexpr float K_g = 0.1f; // 重力补偿系数, 0.8f是经验值, 可以根据实际情况调整
         auto [length,angle] = leg.getPosition();
         auto [speed,omega] = leg.getSpeed();
+        // 每条腿分担的重力, 单位N
+        const float F_g = weight * g / 2 *
+                          (K_g + (1 - K_g) * (Leg::max_leg_length - length) /
+                           (Leg::max_leg_length - Leg::min_leg_length));
         leg.setPosition(
             {target_length, angle},
             {
                 F_g * cos(std::clamp(pitch, -0.6f, 0.6f) + angle),
                 -F_g * sin(std::clamp(pitch, -0.6f, 0.6f) + angle) * length - 1.5f * omega
-            }
+            },
+            true
         );
     };
 
