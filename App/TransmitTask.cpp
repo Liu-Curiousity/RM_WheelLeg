@@ -47,7 +47,7 @@ ET08A et08a{};
 extern WheelLeg wheel_leg;
 extern RefereeInstance_s *Referee;
 DM_Motor YawMotor(&hfdcan1, 0x19, DM_Motor::ctrl_mode::mit_mode, false, std::numbers::pi);
-SuperCap super_cap{&hfdcan3, 0xC2, 0xC1};
+SuperCap super_cap{&hfdcan2, 0xC2, 0xC1};
 static void FDCAN_Init();
 
 osThreadId_t TransmitTaskHandle;
@@ -92,14 +92,19 @@ void StartCommunicateTask(void *argument) {
     };
     TransmitTaskHandle = osThreadNew(StartTransmitTask, NULL, &receiveTask_attributes);
 
+    super_cap.ctrl(45);
+    super_cap.enable();
     while (true) {
-        while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) != pdPASS) {} // 等待接收遥控器数据
         static float speed;
         static float yaw_speed;
         static float gimbal_yaw_angle;
         static float leg_length;
         static float pitch_angle;
         static bool flag = true;
+        while (ulTaskNotifyTake(pdTRUE, 500) == 0) {
+            wheel_leg.set_status(WheelLeg::SHUTDOWN);
+            flag = false;
+        } // 等待接收遥控器数据
         if (ctrl_channel) {
             if (et08a.sa != 2 || et08a.sd != 2) {
                 wheel_leg.set_status(WheelLeg::SHUTDOWN);
@@ -114,8 +119,6 @@ void StartCommunicateTask(void *argument) {
             gimbal_yaw_angle = 0;
             leg_length = 0.9f * leg_length + 0.1f * (et08a.ld / 400.0f + 0.5f);
             pitch_angle = 0.9f * pitch_angle + 0.1f * (et08a.rd / 200.0f / 5.0f);
-
-            wheel_leg.ctrl(speed, yaw_speed, gimbal_yaw_angle, leg_length, pitch_angle);
         } else {
             if (!receive_data.robot_state) {
                 wheel_leg.set_status(WheelLeg::SHUTDOWN);
@@ -134,8 +137,8 @@ void StartCommunicateTask(void *argument) {
             leg_length = 0.9f * leg_length + 0.1f * (receive_data.target_l0 / 255.0f);
             pitch_angle = 0.017f;
             wheel_leg.gyroscope_mode = receive_data.gyro_state;
-            wheel_leg.ctrl(speed, yaw_speed, gimbal_yaw_angle, leg_length, pitch_angle);
         }
+        wheel_leg.ctrl(speed, yaw_speed, gimbal_yaw_angle, leg_length, pitch_angle);
     }
 }
 
@@ -183,8 +186,6 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
                                                &xHigherPriorityTaskWoken);
                         portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
                     }
-                } else if (RxHeader.Identifier == super_cap.MasterID) {
-                    super_cap.update(rx_data);
                 }
             }
         }

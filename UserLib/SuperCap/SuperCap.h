@@ -52,7 +52,7 @@ public:
         enabled = data[0] & 0x01;
         alive = data[0] & 0x02;
         capacity = data[1];
-        power = *reinterpret_cast<const int16_t *>(data + 2) / 100.0f;
+        power = *reinterpret_cast<const int16_t *>(data + 3) / 100.0f;
     }
 
 private:
@@ -65,7 +65,7 @@ private:
             SlaveID, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_8, FDCAN_ESI_ACTIVE,
             FDCAN_BRS_OFF,FDCAN_CLASSIC_CAN, FDCAN_NO_TX_EVENTS, 0
         };
-        return HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan3, &TxHeader, tx_buffer) == HAL_OK;
+        return HAL_FDCAN_AddMessageToTxFifoQ(hcan, &TxHeader, tx_buffer) == HAL_OK;
     }
 };
 

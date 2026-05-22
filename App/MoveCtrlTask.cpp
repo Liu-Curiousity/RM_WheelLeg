@@ -2,6 +2,7 @@
 #include "cmsis_os.h"
 #include "WheelLeg.h"
 #include "BMI088.h"
+#include "SuperCap.h"
 
 extern BMI088 bmi088;
 
@@ -16,6 +17,8 @@ GM3508 WheelMotors[2]{
     GM3508(&hfdcan2, 0x1),
     GM3508(&hfdcan2, 0x4)
 };
+
+extern SuperCap super_cap;
 
 constexpr float ctrl_frequency = 1000.0f; // 控制频率
 WheelLeg wheel_leg(ctrl_frequency,
@@ -134,6 +137,8 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
                     WheelMotors[0].update(rx_data);
                 } else if (RxHeader.Identifier == 0x200 + WheelMotors[1].id) {
                     WheelMotors[1].update(rx_data);
+                } else if (RxHeader.Identifier == super_cap.MasterID) {
+                    super_cap.update(rx_data);
                 }
             }
         }
