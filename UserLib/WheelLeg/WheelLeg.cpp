@@ -258,11 +258,19 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
         else return false;
     };
 
+    auto torque_step = [*this](const Leg& leg) {
+        constexpr float g = 9.8f;                   // 重力加速度, 单位m/s^2
+        constexpr float K_g = 1.0f;                 // 重力补偿系数, 1.0f是经验值, 可以根据实际情况调整
+        constexpr float F_g = K_g * weight * g / 2; // 每条腿分担的重力, 单位N
+        auto [length,angle] = leg.getPosition();
+        return left_leg.getTorque().q + F_g * sin(this->pitch + angle) * length;
+    };
+
     // 判断上台阶
     static uint8_t count_ = 0;
-    if (status == STANDING &&
+    if (status == STANDING && abs(omega_yaw) < 1.0f &&
         (left_leg.getPosition().d + right_leg.getPosition().d) / 2 >= Leg::max_leg_length - 0.04f &&
-        left_leg.getPosition().q > 0.55f && right_leg.getPosition().q > 0.55f) {
+        torque_step(left_leg) > 26 && torque_step(right_leg) > 26) {
         count_++;
         if (count_ > 10) {
             set_status(UP_STEP);
@@ -275,7 +283,7 @@ void WheelLeg::ctrl_isr(const float yaw, const float roll, const float pitch) {
     if (status != STAND_UP && abs(theta) > std::numbers::pi_v<float> / 4) {
         count__++;
     }
-    if (count__ > 10) {
+    if (count__ > 20) {
         set_status(SHUTDOWN);
         count__ = 0;
     } else count__ = 0;
@@ -530,14 +538,14 @@ void WheelLeg::ctrl_isr_up_step() {
     GM3508::send_message();
 
     count++;
-    // TODO: 还有优化空间
-    if (count < total_tick / 10) {
+    if (count < total_tick * 0.1f) {
         length = Leg::max_leg_length;
-        angle = 0.6f + 0.8f * count / (total_tick / 10); // 0.6->1.4
-    } else if (count < total_tick / 2) {
+        angle = 0.6f + 0.65f * count / (total_tick / 10); // 0.6->1.25
+    } else if (count < total_tick * 0.5f) {
         length = Leg::max_leg_length - (Leg::max_leg_length - Leg::min_leg_length) *
-                 (count - total_tick / 10) / (4 * total_tick / 10);
-        angle = 1.4f - 1.0f * (count - total_tick / 10) / (4 * total_tick / 10); // 1.4->0.4 // 0.9刚好触地
+                 (count - total_tick * 0.1f) / (total_tick * 0.4f);
+        if (count > total_tick * 0.3)
+            angle = 1.25f - 0.85f * (count - total_tick * 0.3f) / (total_tick * 0.2f); // 1.25->0.4 // 0.9刚好触地
     } else if (count < total_tick / 2 + 5) {
         displacement = 0;  // 站立时重置位移, 避免离地时过度补偿
         pitch_pid.reset(); // 离地时pitch轴不平衡,将积分误差清零,避免落地时过度补偿

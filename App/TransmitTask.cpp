@@ -134,7 +134,7 @@ void StartCommunicateTask(void *argument) {
             speed = (receive_data.Vx - INT16_MAX) * 20.0f / INT16_MAX;
             yaw_speed = 0.5f * (receive_data.Vw_gimbal - INT16_MAX) * 20.0f / INT16_MAX;
             gimbal_yaw_angle = YawMotor.angle;
-            leg_length = 0.9f * leg_length + 0.1f * (receive_data.target_l0 / 255.0f);
+            leg_length = 0.99f * leg_length + 0.01f * (receive_data.target_l0 / 255.0f);
             pitch_angle = 0.017f;
             wheel_leg.gyroscope_mode = receive_data.gyro_state;
         }
