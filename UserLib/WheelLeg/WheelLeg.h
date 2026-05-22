@@ -130,11 +130,11 @@ public:
     float omega{};        // 角速度, 单位rad/s
     // 配置参数
     const uint16_t ctrl_frequency;                // 控制频率, 单位Hz
-    constexpr static float weight = 22.0f;        // 整车质量, 单位kg
-    float gyroscope_speed = 4 * std::numbers::pi; // 小陀螺转速, 单位rad/s
+    constexpr static float weight = 23.0f;        // 整车质量, 单位kg
+    float gyroscope_speed = 2 * std::numbers::pi; // 小陀螺转速, 单位rad/s
     float balance_angle_h = 0.03f;                // 腿最长时的平衡角, 单位rad
-    float balance_angle_l = 0.08f;                // 腿最短时的平衡角, 单位rad
-    float K[4]{1.0f, 0.24f, 2.4f, 0.26f};         // LQR控制器增益, 可以根据实际情况调整
+    float balance_angle_l = 0.05f;                // 腿最短时的平衡角, 单位rad
+    float K[4]{1.0f, 0.24f, 2.4f, 0.24f};         // LQR控制器增益, 可以根据实际情况调整
 
     void set_status(Status status);
 
