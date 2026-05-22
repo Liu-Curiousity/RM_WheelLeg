@@ -50,6 +50,7 @@ add_subdirectory(UserLib/ET08A)
 add_subdirectory(UserLib/Kalman)
 add_subdirectory(UserLib/Referee)
 add_subdirectory(UserLib/SuperCap)
+add_subdirectory(BSP/retarget)
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -91,4 +92,5 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         kalman
         super_cap
         referee
+        retarget
 )

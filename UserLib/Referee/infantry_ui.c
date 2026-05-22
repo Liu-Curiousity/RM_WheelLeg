@@ -1,5 +1,5 @@
 #include "infantry_ui.h"
-#include <stdio.h>
+#include "retarget.h"
 
 #include "cmsis_os.h"
 
